@@ -2,7 +2,7 @@
   "name": "Оши Муҳаммад",
   "short_name": "Оши Муҳаммад",
   "lang": "tg",
-  "start_url": "./index.html",
+  "start_url": "./index.html?cafe=muhammad",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait-primary",
@@ -27,5 +27,6 @@
       "type": "image/png",
       "purpose": "maskable"
     }
-  ]
+  ],
+  "id": "./index.html"
 }

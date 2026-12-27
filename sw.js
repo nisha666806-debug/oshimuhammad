@@ -1,5 +1,5 @@
 const prefix = 'om-' + self.registration.scope + '-';
-const cacheName = prefix + '2.4.0';
+const cacheName = prefix + '2.4.1';
 const files = ['./staff.js','./logo.png','./icon-192.png','./icon-512.png','./apple-touch-icon.png','./maskable.png','./favicon.png','./', './index.html', './manifest.json','./vendor/firebase-app-compat.js','./vendor/firebase-auth-compat.js','./vendor/firebase-firestore-compat.js','./vendor/xlsx.full.min.js'].map(p=>new URL(p,self.registration.scope).href);
 self.addEventListener('install', e=>e.waitUntil((async()=>{
   const cache = await caches.open(cacheName);

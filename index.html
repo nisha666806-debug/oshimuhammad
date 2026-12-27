@@ -659,7 +659,7 @@ body:has(.overlay){overflow:hidden}
 #addAccountForm,#editAccountForm{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,205px),1fr));gap:12px;align-items:end}
 #addAccountForm .field,#editAccountForm .field{width:100%;min-width:0}
 #showAddAccountBtn{background:#115e55;color:white;padding:12px 18px}
-</style></head><body>
+.entry .loginScope{display:flex;gap:4px;background:#f3f5f4;border-radius:10px;padding:4px;font-size:14px}</style></head><body>
 <div id="intro" role="status"><div class="oshMark"><img src="./logo.png?v=230" alt="Oshi Muhammad — Ошхона"><svg viewBox="0 0 1254 1254" aria-hidden="true" fill="none" stroke="#ffd115" stroke-linecap="round"><path stroke-width="14" d="M606 302 C535 242 698 234 625 160"/><path stroke-width="10" d="M653 302 C615 267 708 252 678 209"/></svg></div></div>
 <div id="app"></div><div class="toast" id="toast"></div>
 <script src="./vendor/firebase-app-compat.js"></script>
@@ -679,9 +679,10 @@ const firebaseConfig = Object.freeze({
   appId: "1:96393255942:web:02fdee8d2bf55d0cf0f787"
 });
 
-const CAFE_ID=new URLSearchParams(location.search).get('cafe')||'';
+const cafeParam=new URLSearchParams(location.search).get('cafe');
+const CAFE_ID=cafeParam??(location.pathname.endsWith('/index.html')?'muhammad':'');
 if(!['','muhammad','showroom'].includes(CAFE_ID))location.replace('./');
-const scopeName=CAFE_ID||'root',APP_VERSION='2.4.0';
+const scopeName=CAFE_ID||'root',APP_VERSION='2.4.1';
 const instance=firebase.initializeApp(firebaseConfig,scopeName);
 const identity=instance.auth(),db=instance.firestore();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(console.warn);
@@ -3567,10 +3568,12 @@ function renderLogin(){
   return `
   <div class="entry"><section class="entryArt"><div class="oshMark"><img src="./logo.png?v=230" alt="Oshi Muhammad — Ошхона"><svg viewBox="0 0 1254 1254" aria-hidden="true" fill="none" stroke="#ffd115" stroke-linecap="round"><path stroke-width="14" d="M606 302 C535 242 698 234 625 160"/><path stroke-width="10" d="M653 302 C615 267 708 252 678 209"/></svg></div></section>
 <div class="login-box"><h2>Оши Муҳаммад</h2>
+      <div class="bookShifts loginScope"><a href="./?cafe=muhammad" aria-pressed="${CAFE_ID==='muhammad'}">Кафе</a><a href="./?cafe=showroom" aria-pressed="${CAFE_ID==='showroom'}">Намоиш</a><a href="./" aria-pressed="${!CAFE_ID}">Асосӣ</a></div>
 
 
-      <div class="field"><label>Логин</label><input type="text" id="loginUsername" autocomplete="username"></div>
+      <div class="field"><label>Логин</label><input type="text" id="loginUsername" autocapitalize="none" spellcheck="false" autocomplete="username"></div>
       <div class="field"><label>Парол</label><input type="password" id="loginPassword" autocomplete="current-password"></div>
+      <label style="display:flex;align-items:center;gap:8px;font-size:14px"><input type="checkbox" id="showLoginPassword">Нишон додани парол</label>
       ${state.loginError ? `<div class="login-error">${escapeHtml(state.loginError)}</div>` : ''}
       <button class="btn-primary" style="padding:12px;" id="loginSubmitBtn">Ворид шудан</button>
     </div>
@@ -3578,16 +3581,32 @@ function renderLogin(){
 }
 function attachLoginEvents(){
   const btn=document.getElementById('loginSubmitBtn');
+  const input=document.getElementById('loginPassword');
+  document.getElementById('showLoginPassword').onchange=e=>input.type=e.target.checked?'text':'password';
   const submit=async()=>{
    if(btn.disabled)return;
    btn.disabled=true;
    try{
     const u=document.getElementById('loginUsername').value.trim().toLowerCase();
-    if(!/^[a-z0-9_-]+$/.test(u))throw Error();
+    if(!/^[a-z0-9_-]{1,40}$/.test(u)||!input.value)throw {code:'auth/invalid-credential'};
     pendingLogin=u;
-    const pw=document.getElementById('loginPassword').value;
-    await identity.signInWithEmailAndPassword(await team().resolve(u),pw);
-   }catch{state.loginError='Логин ё парол нодуруст';render()}
+    const alias=await team().resolve(u);
+    const pw=input.value;
+    try{await identity.signInWithEmailAndPassword(alias,pw)}
+    catch(e){
+      if(pw!==pw.trim()&&pw.trim()&&['auth/wrong-password','auth/invalid-credential','auth/invalid-login-credentials'].includes(e.code))
+        await identity.signInWithEmailAndPassword(alias,pw.trim());
+      else throw e;
+    }
+   }catch(e){
+     pendingLogin='';
+     const msg=e.code==='auth/too-many-requests'?'Кӯшишҳо зиёд шуданд. Баъдтар такрор кунед.':
+       ['auth/wrong-password','auth/user-not-found','auth/invalid-email','auth/invalid-credential','auth/invalid-login-credentials'].includes(e.code)?
+       'Логин, парол ё бахши интихобшуда нодуруст аст.':'Пайваст ба Firebase ноком шуд. '+(e.code||'');
+     let error=document.querySelector('.login-error');
+     if(!error){error=document.createElement('div');error.className='login-error';btn.before(error)}
+     error.textContent=msg;btn.disabled=false;
+   }
   };
   btn.onclick=submit;
   document.getElementById('loginPassword').onkeydown=e=>{if(e.key==='Enter')submit()};
