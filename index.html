@@ -629,7 +629,7 @@ body:has(.overlay){overflow:hidden}
 .slipID strong{font-size:15px}.slipSum{font-size:15px}
 }
 
-#showAddAccountBtn,[data-editacc],[data-delacc],[data-togglehead],#hardRefreshBtn{display:none!important}
+#hardRefreshBtn{display:none!important}
 .entry a{flex:1;text-align:center;padding:12px 5px;color:#125f56;font-weight:bold;text-decoration:none;border-radius:9px}
 .entry a[aria-pressed=true]{color:white;background:#0f766e}
 
@@ -654,6 +654,11 @@ body:has(.overlay){overflow:hidden}
 .brand:before,.role-select h1:before{background:black url('./icon-192.png?v=230') center/cover;border-radius:50%;flex-shrink:0}
 @media(max-width:1000px){.entryArt .oshMark{width:min(56vw,30dvh,265px)}.entryArt{padding:14px 0}.entry{align-content:start}.entry .login-box{margin-top:0}}
 @media(prefers-reduced-motion:reduce){#intro,.oshMark path,#intro .oshMark{animation:none}#intro{display:none}}
+.icon-btn.staffEdit{width:auto;min-width:72px;padding:8px 12px;font-size:13px;font-weight:bold;color:#125f56}
+#staffError{color:#a22;font-weight:600;margin:8px 0}
+#addAccountForm,#editAccountForm{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,205px),1fr));gap:12px;align-items:end}
+#addAccountForm .field,#editAccountForm .field{width:100%;min-width:0}
+#showAddAccountBtn{background:#115e55;color:white;padding:12px 18px}
 </style></head><body>
 <div id="intro" role="status"><div class="oshMark"><img src="./logo.png?v=230" alt="Oshi Muhammad — Ошхона"><svg viewBox="0 0 1254 1254" aria-hidden="true" fill="none" stroke="#ffd115" stroke-linecap="round"><path stroke-width="14" d="M606 302 C535 242 698 234 625 160"/><path stroke-width="10" d="M653 302 C615 267 708 252 678 209"/></svg></div></div>
 <div id="app"></div><div class="toast" id="toast"></div>
@@ -662,6 +667,7 @@ body:has(.overlay){overflow:hidden}
 <script src="./vendor/firebase-firestore-compat.js"></script>
 <script src="./vendor/xlsx.full.min.js"></script>
 
+<script src="./staff.js?v=240"></script>
 <script>
 /* ============ FIREBASE SETUP ============ */
 const firebaseConfig = Object.freeze({
@@ -675,11 +681,12 @@ const firebaseConfig = Object.freeze({
 
 const CAFE_ID=new URLSearchParams(location.search).get('cafe')||'';
 if(!['','muhammad','showroom'].includes(CAFE_ID))location.replace('./');
-const scopeName=CAFE_ID||'root',APP_VERSION='2.3.0';
+const scopeName=CAFE_ID||'root',APP_VERSION='2.4.0';
 const instance=firebase.initializeApp(firebaseConfig,scopeName);
 const identity=instance.auth(),db=instance.firestore();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(console.warn);
-let profile=null;
+let profile=null, pendingLogin='',staffBusy=false;
+const team=()=>staffService(db,scopeName,docRef('accounts'),firebaseConfig.apiKey,identity.currentUser?.uid);
 
 function docRef(key){
   return CAFE_ID
@@ -945,7 +952,7 @@ async function loadAll(){
   // cafes/{cafeId}/orders/{orderId} and are loaded by loadOrdersV2().
   const out = {menu:null, settings:null, reservations:null, tables:null, oshStock:null, accounts:null, inventory:null, activityLog:null, bonuses:null, expenses:null, technicalStaff:null, dailySalaryLedger:null, failed:{}};
   const parseField = async (key, outKey)=>{
-    if(profile.role!=='admin' && !['menu','tables','settings','reservations','oshStock','inventory'].includes(key)){
+    if(profile.role!=='admin' && !(profile.role==='cashier'&&['expenses','bonuses','technicalStaff','dailySalaryLedger'].includes(key)) && !['menu','tables','settings','reservations','oshStock','inventory'].includes(key)){
        out[outKey]=key==='accounts'?[profile]:[];return;
     }
     const r = await fsGet(key);
@@ -1057,9 +1064,17 @@ async function saveOshStock(data){
   const ok = await fsSet('oshStock', JSON.stringify(data));
   if(!ok) showToast('Хатогӣ дар нигоҳдорӣ'); return ok;
 }
-async function saveAccounts(accounts){
-  const ok = await fsSet('accounts', JSON.stringify(accounts));
-  if(!ok) showToast('Хатогӣ дар нигоҳдорӣ');
+async function saveStaffInfo(acc,keys){
+ try{
+  const ref=docRef('accounts');
+  state.accounts=await db.runTransaction(async tx=>{
+   const rows=JSON.parse((await tx.get(ref)).data().value);
+   const row=rows.find(a=>a.id===acc.id&&a.authUid===acc.authUid);
+   if(!row)throw Error();
+   for(const k of keys)if(acc[k]!==undefined)row[k]=acc[k];
+   tx.set(ref,{value:JSON.stringify(rows),updatedAt:Date.now()});return rows;
+  });return true;
+ }catch{showToast('Сабт нашуд');return false}
 }
 async function saveTechnicalStaff(list){
   const ok=await fsSet('technicalStaff',JSON.stringify(list||[]));
@@ -1737,8 +1752,13 @@ function oshWeightScheduledOnly(){
 async function init(){
   if(!identity.currentUser){state.loaded=true;render();return}
   const snap=await db.doc('members/'+identity.currentUser.uid).get({source:'server'});
-  if(!snap.exists||snap.data().cafe!==scopeName){await identity.signOut();state.loaded=true;state.loginError='Дастрасӣ нест';render();return}
+  if(!snap.exists||snap.data().disabled||snap.data().cafe!==scopeName||(pendingLogin&&pendingLogin!==(snap.data().login||snap.data().username).toLowerCase())){await identity.signOut();state.loaded=true;state.loginError='Дастрасӣ нест';render();return}
   profile={...snap.data(),id:identity.currentUser.uid};
+  pendingLogin='';
+  const revoke=()=>{teardownRealtimeSync();identity.signOut().finally(()=>location.reload())};
+  db.doc('members/'+profile.id).onSnapshot(m=>{
+    if(!m.exists||m.data().disabled||m.data().role!==profile.role||m.data().login!==profile.login||m.data().cafe!==scopeName)revoke();
+  },e=>{if(e.code==='permission-denied')revoke()});
   state.currentUser=profile;state.role=profile.role;
   const all = await loadAll();
   const {menu, settings, reservations, tables, oshStock, accounts, inventory, activityLog, bonuses, expenses, technicalStaff, dailySalaryLedger, failed} = all;
@@ -1864,7 +1884,7 @@ function setupRealtimeSync(){
   const fields = isWaiterOrChef
     ? [['menu','menu'],['settings','settings'],['tables','tables'],['oshStock','oshStock'],['inventory','inventory']]
     : [['menu','menu'],['settings','settings'],['tables','tables'],['oshStock','oshStock'],['accounts','accounts'],['inventory','inventory'],['bonuses','bonuses'],['dailyClosures','dailyClosures'],['technicalStaff','technicalStaff'],['dailySalaryLedger','dailySalaryLedger']];
-  fields.forEach(([key,stateKey])=>{
+  fields.filter(([key])=>key!=='accounts'||profile.role==='admin').forEach(([key,stateKey])=>{
     try{
       const unsub=docRef(key).onSnapshot(snap=>{
         if(!state.role||!snap.exists)return;
@@ -3060,16 +3080,36 @@ function isCommissionAccount(acc){
   if(acc.role === 'waiter' && !(Number(acc.wageAmount) > 0)) return true;
   return false;
 }
-async function addAccount(){return false}
-async function updateAccountFn(){return false}
-
+async function manageStaff(id,login,pw,role,pct,remove=false){
+ if(staffBusy||profile?.role!=='admin')return false;
+ const old=id?state.accounts.find(a=>a.id===id):null;
+ if(id&&!old){showToast('Ҳисоб ёфт нашуд');return false}
+ const btn=document.getElementById(id?'submitEditAccount':'submitAddAccount');
+ const error=document.querySelector('#staffError');
+ staffBusy=true;
+ if(btn)btn.disabled=true;
+ if(error)error.textContent='';
+ try{
+   state.accounts=await team().change(old,login,pw,role,pct,remove);
+   const msg=remove?'Дастрасӣ қатъ шуд':old?'Ҳисоб нав шуд':'Корманд илова шуд';
+   showToast(msg);
+   logActivity(msg+' · '+login).catch(()=>{});
+   return true;
+ }catch(e){
+   const msg=e.publicMessage||(e.code==='permission-denied'?'Ҳуқуқи админ лозим аст':'Сабт нашуд. Пайвастро санҷед');
+   if(error)error.textContent=msg;
+   showToast(msg);return false;
+ }finally{staffBusy=false;if(btn)btn.disabled=false}
+}
+const addAccount=(...args)=>manageStaff(null,...args);
+const updateAccountFn=(...args)=>manageStaff(...args);
 async function saveAccountCommissionPct(id, pctValue){
   const acc = (state.accounts||[]).find(a=>a.id===id);
   if(!acc) return false;
   const pct = Math.max(0, Math.min(100, Number(pctValue)||0));
   acc.commissionPct = pct;
   if(acc.role==='waiter' || acc.role==='cashier') acc.wageType = 'commission';
-  await saveAccounts(state.accounts);
+  if(!await saveStaffInfo(acc,['commissionPct','wageType']))return false;
   await ensureDailySalarySnapshot();
   await logActivity('Фоизи маоши кормандро иваз кард: '+acc.username+' -> '+pct+'%');
   showToast('Фоизи '+acc.username+': '+pct+'% сабт шуд');
@@ -3079,27 +3119,21 @@ async function toggleHeadWaiter(id){
   const acc = (state.accounts||[]).find(a=>a.id===id);
   if(!acc || acc.role!=='waiter') return false;
   acc.isHeadWaiter = !acc.isHeadWaiter;
-  await saveAccounts(state.accounts);
+  if(!await saveStaffInfo(acc,['isHeadWaiter']))return false;
   await logActivity((acc.isHeadWaiter ? 'Сарофитсиант таъин кард: ' : 'Аз сарофитсиантӣ гирифт: ') + acc.username);
   showToast(acc.isHeadWaiter ? ('⭐ '+acc.username+' Сарофитсиант таъин шуд') : (acc.username+' официанти оддӣ шуд'));
   return true;
 }
 async function deleteAccount(id){
-  const acc = state.accounts.find(a=>a.id===id);
-  if(acc && acc.role==='admin' && state.accounts.filter(a=>a.role==='admin').length<=1){
-    showToast('Ин ягона ҳисоби админ аст — нест карда намешавад'); return;
-  }
-  state.accounts = state.accounts.filter(a=>a.id!==id);
-  await saveAccounts(state.accounts);
-  await logActivity('Кормандро нест кард: '+(acc?acc.username:id));
-  showToast('Корманд нест шуд');
+ const a=state.accounts.find(x=>x.id===id);
+ if(a)await manageStaff(id,a.login||a.username,'',a.role,0,true);
 }
 async function saveWage(id, wageType, wageAmount){
   const acc = state.accounts.find(a=>a.id===id);
   if(!acc) return;
   acc.wageType = (wageType==='monthly'||wageType==='commission') ? wageType : 'daily';
   acc.wageAmount = Math.max(0, Number(wageAmount)||0);
-  await saveAccounts(state.accounts);
+  if(!await saveStaffInfo(acc,['wageType','wageAmount']))return false;
   showToast('Маош сабт шуд');
 }
 function isThisMonth(ts){
@@ -3550,7 +3584,9 @@ function attachLoginEvents(){
    try{
     const u=document.getElementById('loginUsername').value.trim().toLowerCase();
     if(!/^[a-z0-9_-]+$/.test(u))throw Error();
-    await identity.signInWithEmailAndPassword(u+'.'+scopeName+'@oshi-muhammad.invalid',document.getElementById('loginPassword').value);
+    pendingLogin=u;
+    const pw=document.getElementById('loginPassword').value;
+    await identity.signInWithEmailAndPassword(await team().resolve(u),pw);
    }catch{state.loginError='Логин ё парол нодуруст';render()}
   };
   btn.onclick=submit;
@@ -5837,7 +5873,7 @@ function renderAdminStaff(){
     <div class="item-row" style="flex-wrap:wrap;gap:10px;${isHead?'border-color:var(--gold);background:#FFFBEB;':''}">
       <div class="info" style="min-width:120px;flex:1;">
         <div class="nm">${escapeHtml(acc.username)} ${isHead ? `<span style="background:var(--gold);color:#fff;font-size:11px;padding:2px 8px;border-radius:12px;font-weight:800;margin-left:4px;">⭐ Сарофитсиант</span>` : ''}</div>
-        <div class="cat">${isHead ? '⭐ Сарофитсиант' : (roleLabel[acc.role]||acc.role)}${showCommControl ? ` · <b style="color:var(--olive);">💰 ${pct}% аз чек</b>` : ''}</div>
+        <div class="cat">Логин · ${escapeHtml(acc.login||acc.username)}<br>${isHead ? '⭐ Сарофитсиант' : (roleLabel[acc.role]||acc.role)}${showCommControl ? ` · <b style="color:var(--olive);">💰 ${pct}% аз чек</b>` : ''}</div>
       </div>
       <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
         ${acc.role==='waiter' ? `
@@ -5852,12 +5888,12 @@ function renderAdminStaff(){
             <button class="btn-primary" style="flex:none;padding:5px 10px;font-size:12px;" data-saveacccomm="${acc.id}">Сабт</button>
           </div>
         ` : ''}
-        ${confirming ? `
-          <span style="font-size:12px;color:var(--brick);font-weight:600;">Нест кунам?</span>
+        ${acc.authUid===profile.id ? '<span>Ҳисоби шумо</span>' : confirming ? `
+          <span style="font-size:12px;color:var(--brick);font-weight:600;">Дастрасӣ қатъ шавад?</span>
           <button class="icon-btn danger" data-confirmdelacc="${acc.id}">Ҳа</button>
           <button class="icon-btn" data-canceldelacc="${acc.id}">Не</button>
         ` : `
-          <button class="icon-btn" data-editacc="${acc.id}">✎</button>
+          <button class="icon-btn staffEdit" aria-label="Таҳрири ҳисоб" data-editacc="${acc.id}">Таҳрир</button>
           ${isOnlyAdmin ? '' : `<button class="icon-btn danger" data-delacc="${acc.id}">🗑</button>`}
         `}
       </div>
@@ -5867,7 +5903,7 @@ function renderAdminStaff(){
   const addForm = state.showAddAccountForm ? `
     <div class="form-box" id="addAccountForm">
       <div class="field"><label>Логин</label><input type="text" id="newAccUsername" placeholder="aziz"></div>
-      <div class="field small"><label>Парол</label><input type="text" id="newAccPassword" placeholder="парол"></div>
+      <div class="field small"><label>Парол</label><input type="password" id="newAccPassword" autocomplete="new-password" placeholder="Камаш 8 аломат"></div>
       <div class="field"><label>Нақш</label>
         <select id="newAccRole">
           <option value="waiter">Официант</option>
@@ -5885,8 +5921,8 @@ function renderAdminStaff(){
   const editTarget = state.editingAccountId ? state.accounts.find(a=>a.id===state.editingAccountId) : null;
   const editForm = editTarget ? `
     <div class="form-box" id="editAccountForm">
-      <div class="field"><label>Логин</label><input type="text" id="editAccUsername" value="${escapeHtml(editTarget.username)}"></div>
-      <div class="field small"><label>Пароли нав</label><input type="password" id="editAccPassword" value="" placeholder="Парол" autocomplete="off"></div>
+      <div class="field"><label>Логин</label><input type="text" id="editAccUsername" value="${escapeHtml(editTarget.login||editTarget.username)}"></div>
+      <div class="field small"><label>Пароли нав</label><input type="password" id="editAccPassword" value="" placeholder="Холӣ — бе тағйир" autocomplete="new-password"></div>
       <div class="field"><label>Нақш</label>
         <select id="editAccRole">
           <option value="waiter" ${editTarget.role==='waiter'?'selected':''}>Официант</option>
@@ -5927,8 +5963,9 @@ function renderAdminStaff(){
     <div class="section-title">Кормандон</div>
 
     ${defaultPwWarning}
-    ${addForm}
+    ${editTarget?'':addForm}
     ${editForm}
+    <div id="staffError" role="alert"></div>
     ${rows}
 
     <div class="section-title" style="margin-top:32px;">📋 Журнали амалҳо</div>
@@ -6922,8 +6959,7 @@ function attachAdminEvents(){
       const commEl = document.getElementById('newAccCommissionPct');
       const commPct = commEl ? commEl.value : 5;
       const ok = await addAccount(username, password, role, commPct);
-      if(ok){ state.showAddAccountForm=false; state.formOpen=false; }
-      render();
+      if(ok){ state.showAddAccountForm=false; state.formOpen=false;render(); }
     });
 
     document.querySelectorAll('[data-toggleheadwaiter]').forEach(el=>{
@@ -6942,7 +6978,7 @@ function attachAdminEvents(){
       });
     });
     document.querySelectorAll('[data-editacc]').forEach(el=>{
-      el.addEventListener('click', ()=>{ state.editingAccountId = el.dataset.editacc; state.formOpen=true; state.formOpenAt=Date.now(); render(); });
+      el.addEventListener('click', ()=>{ state.showAddAccountForm=false;state.editingAccountId = el.dataset.editacc; state.formOpen=true; state.formOpenAt=Date.now(); render();document.getElementById('editAccountForm')?.scrollIntoView({block:'center'}); });
     });
     document.querySelectorAll('[data-delacc]').forEach(el=>{
       el.addEventListener('click', ()=>{ state.confirmDeleteAccountId = el.dataset.delacc; render(); });
@@ -6967,8 +7003,7 @@ function attachAdminEvents(){
       const commEl = document.getElementById('editAccCommissionPct');
       const commPct = commEl ? commEl.value : undefined;
       const ok = await updateAccountFn(state.editingAccountId, username, password, role, commPct);
-      if(ok){ state.editingAccountId=null; state.formOpen=false; }
-      render();
+      if(ok){ state.editingAccountId=null; state.formOpen=false;render(); }
     });
   }
 
