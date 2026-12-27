@@ -1,6 +1,6 @@
 const prefix = 'om-' + self.registration.scope + '-';
-const cacheName = prefix + '2.1.0';
-const files = ['./', './index.html', './manifest.json'].map(p=>new URL(p,self.registration.scope).href);
+const cacheName = prefix + '2.2.0';
+const files = ['./', './index.html', './manifest.json','./vendor/firebase-app-compat.js','./vendor/firebase-auth-compat.js','./vendor/firebase-firestore-compat.js','./vendor/xlsx.full.min.js'].map(p=>new URL(p,self.registration.scope).href);
 self.addEventListener('install', e=>e.waitUntil((async()=>{
   const cache = await caches.open(cacheName);
   await cache.addAll(files.map(url=>new Request(url,{cache:'no-store'})));

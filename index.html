@@ -3,8 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>Оши Муҳаммад</title>
-<link rel="manifest" href="manifest.json">
+<link rel="manifest" href="./manifest.json"><title>Оши Муҳаммад</title><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://*.googleapis.com https://oshi-muhammad.firebaseapp.com; frame-src https://oshi-muhammad.firebaseapp.com; object-src 'none'; base-uri 'none'">
+
 <meta name="theme-color" content="#0F766E">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -628,12 +628,18 @@ body:has(.overlay){overflow:hidden}
 .bookShifts{margin:10px}.bookShifts button{font-size:12px;padding:8px 2px}
 .slipID strong{font-size:15px}.slipSum{font-size:15px}
 }
+
+#showAddAccountBtn,[data-editacc],[data-delacc],[data-togglehead],#hardRefreshBtn{display:none!important}
+.entry a{flex:1;text-align:center;padding:12px 5px;color:#125f56;font-weight:bold;text-decoration:none;border-radius:9px}
+.entry a[aria-pressed=true]{color:white;background:#0f766e}
+
 </style></head><body>
 <div id="intro" role="status"><b>Оши Муҳаммад</b></div>
 <div id="app"></div><div class="toast" id="toast"></div>
-<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="./vendor/firebase-app-compat.js"></script>
+<script src="./vendor/firebase-auth-compat.js"></script>
+<script src="./vendor/firebase-firestore-compat.js"></script>
+<script src="./vendor/xlsx.full.min.js"></script>
 
 <script>
 /* ============ FIREBASE SETUP ============ */
@@ -645,27 +651,15 @@ const firebaseConfig = Object.freeze({
   messagingSenderId: "96393255942",
   appId: "1:96393255942:web:02fdee8d2bf55d0cf0f787"
 });
-let db = null;
-try{
-  if(firebaseConfig?.projectId==='oshi-muhammad'){
-  firebase.initializeApp(firebaseConfig);
-  db = firebase.firestore();
-  }
-}catch(e){ console.error('Firebase init failed', e); }
 
-/* Multi-tenant: ?cafe=<slug> in the URL isolates a new café's data completely.
-   No param (default) keeps using the ORIGINAL flat 'cafeData' collection so the
-   already-running café is never touched by this change. */
-function getCafeId(){
-  try{
-    return (new URLSearchParams(window.location.search).get('cafe') || '').trim().toLowerCase().replace(/[^a-z0-9-]/g,'');
-  }catch(e){ return ''; }
-}
-const CAFE_ID = getCafeId();
-// Bumped on every deploy — used to detect when a device is running stale JS (e.g. the PWA
-// has been open since before a fix shipped) so it can prompt a reload instead of silently
-// staying out of date until someone thinks to close and reopen the app.
-const APP_VERSION = '2.1.0';
+const CAFE_ID=new URLSearchParams(location.search).get('cafe')||'';
+if(!['','muhammad','showroom'].includes(CAFE_ID))location.replace('./');
+const scopeName=CAFE_ID||'root',APP_VERSION='2.2.0';
+const instance=firebase.initializeApp(firebaseConfig,scopeName);
+const identity=instance.auth(),db=instance.firestore();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(console.warn);
+let profile=null;
+
 function docRef(key){
   return CAFE_ID
     ? db.collection('cafes').doc(CAFE_ID).collection('data').doc(key)
@@ -677,42 +671,7 @@ function ordersCollectionRef(){
     : db.collection('cafeData').doc('orderItems').collection('items');
 }
 function orderDocRef(orderId){ return ordersCollectionRef().doc(String(orderId)); }
-const ORDER_MIGRATION_KEY='orders_v2_'+(CAFE_ID||'default');
-async function migrateOrdersToV2(){
-  if(!db) return false;
-  try{
-    // Migration state is local to this browser. We intentionally do not use
-    // a separate Firestore marker collection, so opening the app does not
-    // require any extra Firestore permission just for migration bookkeeping.
-    const localMarker = 'orders_v2_migrated_' + (CAFE_ID || 'default');
-    try{
-      if(localStorage.getItem(localMarker)==='1') return true;
-    }catch(e){}
-    const legacy=await fsGet('orders');
-    if(!legacy.ok){
-      // If V2 already contains orders, do not block the application because
-      // the legacy backup is unavailable (for example after security rules
-      // were tightened). Mark migration complete without deleting V2.
-      try{
-        const existing = await ordersCollectionRef().limit(1).get();
-        if(!existing.empty){
-          try{localStorage.setItem(localMarker,'1');}catch(e){}
-          return true;
-        }
-      }catch(e){}
-      return false;
-    }
-    let orders=[]; try{orders=legacy.value?JSON.parse(legacy.value):[];}catch(e){}
-    if(!Array.isArray(orders)) orders=[];
-    for(let i=0;i<orders.length;i+=400){
-      const batch=db.batch(), chunk=orders.slice(i,i+400);
-      chunk.forEach(o=>{if(o&&o.id) batch.set(orderDocRef(o.id),{...o,_migratedAt:Date.now()},{merge:true});});
-      if(chunk.length) await batch.commit();
-    }
-    try{localStorage.setItem(localMarker,'1');}catch(e){}
-    return true;
-  }catch(e){console.error('Orders V2 migration failed',e);return false;}
-}
+
 async function loadActiveOrdersV2(){
   try{
     const snap=await ordersCollectionRef().where('status','==','active').get();
@@ -941,35 +900,6 @@ async function saveOrdersV2(orders){
   return true;
 }
 
-
-/* ============ SESSION PERSISTENCE ============
-   Keeps the logged-in user through accidental reloads (pull-to-refresh, phone killing the
-   tab in the background, etc.) so people aren't forced to retype their password constantly. */
-const SESSION_KEY='om-session:oshi-muhammad:'+location.pathname+':'+(CAFE_ID?'tenant:'+CAFE_ID:'root');
-const bytes=text=>new TextEncoder().encode(text);
-const encode=buf=>btoa(String.fromCharCode(...new Uint8Array(buf)));
-async function derive(password,salt){
-  const key=await crypto.subtle.importKey('raw',bytes(password),'PBKDF2',false,['deriveBits']);
-  return encode(await crypto.subtle.deriveBits({name:'PBKDF2',salt:bytes(salt),iterations:600000,hash:'SHA-256'},key,256));
-}
-const digest=async value=>encode(await crypto.subtle.digest('SHA-256',bytes(value)));
-async function credentials(password){
-  const salt=encode(crypto.getRandomValues(new Uint8Array(16)));
-  return {salt,passwordHash:await digest(await derive(password,salt))};
-}
-async function saveSession(acc,password,proof){
-  try{
-    if(!acc.passwordHash && !acc.password)return;
-    localStorage.setItem(SESSION_KEY,JSON.stringify({username:acc.username,proof:proof||await derive(password,acc.salt||SESSION_KEY+acc.username),expires:Date.now()+43200000}));
-  }catch{}
-}
-function loadSession(){
-  try{ const raw = localStorage.getItem(SESSION_KEY); return raw ? JSON.parse(raw) : null; }catch(e){ return null; }
-}
-function clearSession(){
-  try{ localStorage.removeItem(SESSION_KEY); }catch(e){}
-}
-
 // Returns {ok, value}. ok=true means the read genuinely succeeded — value is either the
 // stored data or null if the document truly does not exist yet. ok=false means the read
 // FAILED (network blip, etc.) — callers must NOT treat this as "empty" or they will
@@ -994,6 +924,9 @@ async function loadAll(){
   // cafes/{cafeId}/orders/{orderId} and are loaded by loadOrdersV2().
   const out = {menu:null, settings:null, reservations:null, tables:null, oshStock:null, accounts:null, inventory:null, activityLog:null, bonuses:null, expenses:null, technicalStaff:null, dailySalaryLedger:null, failed:{}};
   const parseField = async (key, outKey)=>{
+    if(profile.role!=='admin' && !['menu','tables','settings','reservations','oshStock','inventory'].includes(key)){
+       out[outKey]=key==='accounts'?[profile]:[];return;
+    }
     const r = await fsGet(key);
     if(!r.ok){ out.failed[outKey] = true; return; }
     try{ out[outKey] = r.value ? JSON.parse(r.value) : null; }
@@ -1164,7 +1097,7 @@ async function saveActivityLog(log){
 }
 let __logFlushTimer = null;
 async function logActivity(actionText){
-  state.activityLog = state.activityLog || [];
+  if(profile.role!=='admin')return;  state.activityLog = state.activityLog || [];
   state.activityLog.unshift({ts: Date.now(), user: actingUsername()||'?', action: actionText});
   if(state.activityLog.length > 200) state.activityLog = state.activityLog.slice(0, 200);
   // Debounce: flush at most once every 5 seconds to avoid a write per action.
@@ -1781,16 +1714,14 @@ function oshWeightScheduledOnly(){
 
 /* ============ INIT ============ */
 async function init(){
-  render(); // loading state
+  if(!identity.currentUser){state.loaded=true;render();return}
+  const snap=await db.doc('members/'+identity.currentUser.uid).get({source:'server'});
+  if(!snap.exists||snap.data().cafe!==scopeName){await identity.signOut();state.loaded=true;state.loginError='Дастрасӣ нест';render();return}
+  profile={...snap.data(),id:identity.currentUser.uid};
+  state.currentUser=profile;state.role=profile.role;
   const all = await loadAll();
   const {menu, settings, reservations, tables, oshStock, accounts, inventory, activityLog, bonuses, expenses, technicalStaff, dailySalaryLedger, failed} = all;
-  // Complete the one-time, non-destructive migration before the first V2 read.
-  // This prevents a fresh device from briefly/incorrectly starting with an empty order list.
-  try{
-    await migrateOrdersToV2();
-  }catch(e){
-    console.error('Initial orders migration failed',e);
-  }
+
   // Load active orders once at startup; paid orders are loaded without duplication by setupRealtimeSync() only for roles that need them.
   const ordersResult = await loadActiveOrdersV2();
   const orders = (ordersResult.ok && Array.isArray(ordersResult.value)) ? ordersResult.value : [];
@@ -1807,13 +1738,7 @@ async function init(){
     return;
   }
 
-  if(!accounts || !accounts.length){
-    // confirmed genuinely empty (not a failed read) — brand-new café on this link
-    state.needsSetup = true;
-    state.loaded = true; window.__appDataLoaded = true;
-    render();
-    return;
-  }
+  if(!accounts?.length){throw Error('Missing profiles')}
 
   state.menu = (menu && menu.length) ? menu : DEFAULT_MENU;
   if(!(menu && menu.length)) await saveMenu(state.menu);
@@ -1844,49 +1769,9 @@ async function init(){
 
   state.accounts=accounts;
 
-  const session = loadSession();
-  if(session){
-    // Session бо username санҷида мешавад — парол дар localStorage нест
-    const acc = state.accounts.find(a=>a.username.toLowerCase()===(session.username||'').toLowerCase());
-    if(acc && session.expires>Date.now() && session.proof && (acc.passwordHash?await digest(session.proof)===acc.passwordHash:acc.password && session.proof===await derive(String(acc.password),SESSION_KEY+acc.username))){
-      state.currentUser = {username:acc.username, role:acc.role};
-      state.role = acc.role;
-    } else {
-      clearSession(); // account was deleted — fall back to login
-    }
-  }
-
   state.loaded = true; window.__appDataLoaded = true;
   render();
   setupRealtimeSync();
-}
-
-async function submitCafeSetup(cafeName, adminUser, adminPass){
-  if(!cafeName || !adminUser || !adminPass){ state.setupError='Ҳамаи майдонҳоро пур кунед'; render(); return; }
-  if(state.settingUp) return;
-  state.settingUp=true;
-  try{
-    const adminAcc={id:'acc_admin',username:adminUser,role:'admin',...await credentials(adminPass)};
-    const defaults={menu:DEFAULT_MENU,settings:{...DEFAULT_SETTINGS,cafeName},
-      tables:Array.from({length:8},(_,i)=>({id:i+1,name:'Мизи '+(i+1),seats:4,x:(i%4)*24+2,y:Math.floor(i/4)*38+3})),
-      reservations:{},oshStock:{date:'',kg:0,lunchKg:0,eveningKg:0},accounts:[adminAcc]};
-    await db.runTransaction(async tx=>{
-      const keys=Object.keys(defaults);
-      const docs=await Promise.all(keys.map(k=>tx.get(docRef(k))));
-      docs.forEach((d,i)=>{
-        const key=keys[i];
-        if(d.exists && key!=='accounts') return;
-        if(d.exists && JSON.parse(d.data().value||'[]').length) throw Error('exists');
-        tx.set(docRef(key),{value:JSON.stringify(stripUndefinedDeep(defaults[key])),updatedAt:Date.now()});
-      });
-    });
-    await saveSession(adminAcc,adminPass);
-    location.reload();
-  }catch(e){
-    state.setupError=e.message==='exists'?'Кафе аллакай сабт шудааст. Саҳифаро нав кунед.':'Сабт нашуд';
-    state.settingUp=false;
-    render();
-  }
 }
 
 /* ============ REAL-TIME SYNC ============
@@ -1956,7 +1841,7 @@ function setupRealtimeSync(){
   }
   const isWaiterOrChef = (state.role==='waiter' || state.role==='chef' || state.role==='oshbar') && !(state.currentUser && state.currentUser.role==='admin');
   const fields = isWaiterOrChef
-    ? [['menu','menu'],['settings','settings'],['tables','tables'],['oshStock','oshStock'],['accounts','accounts'],['inventory','inventory']]
+    ? [['menu','menu'],['settings','settings'],['tables','tables'],['oshStock','oshStock'],['inventory','inventory']]
     : [['menu','menu'],['settings','settings'],['tables','tables'],['oshStock','oshStock'],['accounts','accounts'],['inventory','inventory'],['bonuses','bonuses'],['dailyClosures','dailyClosures'],['technicalStaff','technicalStaff'],['dailySalaryLedger','dailySalaryLedger']];
   fields.forEach(([key,stateKey])=>{
     try{
@@ -3108,6 +2993,12 @@ async function applyInventoryDeduction(deduction){
 // an order after adding more items doesn't double-subtract the items already accounted for).
 async function deductForOrderDelta(tx,order,previous,send=false){
   const old=previous?.inventoryDeductedFor||{};
+  // Waiters cannot write inventory. Charge outstanding quantities at checkout.
+  if(profile.role==='waiter'){
+    if(previous?.inventoryDeductedFor)order.inventoryDeductedFor=old;
+    else delete order.inventoryDeductedFor;
+    return;
+  }
   const next={};
   if(order.status!=='cancelled'){
     for(const it of order.items||[]){
@@ -3148,44 +3039,9 @@ function isCommissionAccount(acc){
   if(acc.role === 'waiter' && !(Number(acc.wageAmount) > 0)) return true;
   return false;
 }
-async function addAccount(username, password, role, commissionPct){
-  if(!username || !password){ showToast('Логин ва паролро пур кунед'); return false; }
-  if(password.length < 4){ showToast('Парол бояд камаш 4 аломат бошад'); return false; }
-  if(state.accounts.some(a=>a.username.toLowerCase()===username.toLowerCase())){
-    showToast('Ин логин аллакай истифода шудааст'); return false;
-  }
-  const id = uid('acc');
-  const pct = (commissionPct !== undefined && commissionPct !== null && commissionPct !== '')
-    ? Math.max(0, Math.min(100, Number(commissionPct)||0))
-    : 5;
-  const wageType = (role==='waiter' || role==='cashier') ? 'commission' : 'daily';
-  state.accounts.push({id, username, ...await credentials(password), role, wageType, wageAmount:0, commissionPct: pct});
-  await saveAccounts(state.accounts);
-  await logActivity('Корманди нав илова кард: '+username+' ('+role+', '+pct+'%)');
-  showToast('Корманд илова шуд ('+pct+'%)');
-  return true;
-}
-async function updateAccountFn(id, username, password, role, commissionPct){
-  const acc = state.accounts.find(a=>a.id===id);
-  if(!acc) return false;
-  if(!username){ showToast('Логинро пур кунед'); return false; }
-  if(password && password.length < 4){ showToast('Парол бояд камаш 4 аломат бошад'); return false; }
-  if(state.accounts.some(a=>a.id!==id && a.username.toLowerCase()===username.toLowerCase())){
-    showToast('Ин логин аллакай истифода шудааст'); return false;
-  }
-  if(acc.role==='admin' && role!=='admin' && state.accounts.filter(a=>a.role==='admin').length<=1){
-    showToast('Ин ягона ҳисоби админ аст — нақшашро иваз карда намешавад'); return false;
-  }
-  acc.username=username; if(password){Object.assign(acc,await credentials(password));delete acc.password;} acc.role=role;
-  if(commissionPct !== undefined && commissionPct !== null && commissionPct !== ''){
-    acc.commissionPct = Math.max(0, Math.min(100, Number(commissionPct)||0));
-    if(role==='waiter' || role==='cashier') acc.wageType = 'commission';
-  }
-  await saveAccounts(state.accounts);
-  await logActivity('Кормандро тағйир дод: '+username+' ('+accountCommissionPct(acc)+'%)');
-  showToast('Тағйирот сабт шуд');
-  return true;
-}
+async function addAccount(){return false}
+async function updateAccountFn(){return false}
+
 async function saveAccountCommissionPct(id, pctValue){
   const acc = (state.accounts||[]).find(a=>a.id===id);
   if(!acc) return false;
@@ -3411,11 +3267,7 @@ function render(){
     if(btn) btn.addEventListener('click', ()=>{ state.loadError=false; state.loaded=false; init(); });
     return;
   }
-  if(state.needsSetup){
-    app.innerHTML = renderCafeSetup();
-    attachCafeSetupEvents();
-    return;
-  }
+
   if(!state.role){
     app.innerHTML = renderLogin();
     attachLoginEvents();
@@ -3656,33 +3508,6 @@ function renderTopbar(){
   </div>`;
 }
 
-function renderCafeSetup(){
-  return `
-  <div class="role-select">
-<h1>Оши Муҳаммад</h1>
-    <div class="login-box">
-      <div class="field"><label>Номи кафе</label><input type="text" id="setupCafeName" value="Оши Муҳаммад"></div>
-      <div class="field"><label>Логини Админ</label><input type="text" id="setupAdminUser" placeholder="admin" autocomplete="username"></div>
-      <div class="field"><label>Пароли Админ</label><input type="password" id="setupAdminPass" autocomplete="new-password"></div>
-      ${state.setupError ? `<div class="login-error">${escapeHtml(state.setupError)}</div>` : ''}
-      <button class="btn-primary" style="padding:12px;" id="setupSubmitBtn">Сохтани кафе</button>
-    </div>
-  </div>`;
-}
-function attachCafeSetupEvents(){
-  const submit = ()=>{
-    const name = (document.getElementById('setupCafeName').value||'').trim();
-    const user = (document.getElementById('setupAdminUser').value||'').trim();
-    const pass = document.getElementById('setupAdminPass').value||'';
-    submitCafeSetup(name, user, pass);
-  };
-  const btn = document.getElementById('setupSubmitBtn');
-  if(btn) btn.addEventListener('click', submit);
-  ['setupCafeName','setupAdminUser','setupAdminPass'].forEach(id=>{
-    const el = document.getElementById(id);
-    if(el) el.addEventListener('keydown', e=>{ if(e.key==='Enter') submit(); });
-  });
-}
 function renderLogin(){
   return `
   <div class="entry"><section class="entryArt"><svg viewBox="0 0 480 320" aria-hidden="true">
@@ -3696,7 +3521,7 @@ function renderLogin(){
   <rect x="60" y="150" width="360" height="12" rx="6" fill="#91daca"/>
   <path d="M207 73q-16-10 0-30M241 66q-16-14 1-39M276 73q-16-10 0-30" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round"/></svg>
   <h1>Оши Муҳаммад</h1></section>
-  <div class="login-box"><h2>Воридшавӣ</h2>
+<div class="login-box"><h2>Оши Муҳаммад</h2>
 
 
       <div class="field"><label>Логин</label><input type="text" id="loginUsername" autocomplete="username"></div>
@@ -3707,28 +3532,18 @@ function renderLogin(){
   </div>`;
 }
 function attachLoginEvents(){
-  const submit = async ()=>{
-    const u = (document.getElementById('loginUsername').value||'').trim();
-    const p = document.getElementById('loginPassword').value||'';
-    if(!u || !p){ state.loginError='Логин ва паролро ворид кунед'; render(); return; }
-    const acc=state.accounts.find(a=>a.username.toLowerCase()===u.toLowerCase());
-    const proof=acc?.passwordHash?await derive(p,acc.salt):null;
-    if(!acc || (proof?await digest(proof)!==acc.passwordHash:String(acc.password??'')!==p)){
-      state.loginError='Логин ё парол нодуруст';render();return;
-    }
-    state.currentUser = {username:acc.username, role:acc.role};
-    state.role = acc.role;
-    state.loginError = null;
-    await saveSession(acc,p,proof);
-    setupRealtimeSync();
-    render();
+  const btn=document.getElementById('loginSubmitBtn');
+  const submit=async()=>{
+   if(btn.disabled)return;
+   btn.disabled=true;
+   try{
+    const u=document.getElementById('loginUsername').value.trim().toLowerCase();
+    if(!/^[a-z0-9_-]+$/.test(u))throw Error();
+    await identity.signInWithEmailAndPassword(u+'.'+scopeName+'@oshi-muhammad.invalid',document.getElementById('loginPassword').value);
+   }catch{state.loginError='Логин ё парол нодуруст';render()}
   };
-  const btn = document.getElementById('loginSubmitBtn');
-  if(btn) btn.addEventListener('click', submit);
-  const pw = document.getElementById('loginPassword');
-  if(pw) pw.addEventListener('keydown', e=>{ if(e.key==='Enter') submit(); });
-  const un = document.getElementById('loginUsername');
-  if(un) un.addEventListener('keydown', e=>{ if(e.key==='Enter') submit(); });
+  btn.onclick=submit;
+  document.getElementById('loginPassword').onkeydown=e=>{if(e.key==='Enter')submit()};
 }
 
 function attachCommonEvents(){
@@ -3738,20 +3553,8 @@ function attachCommonEvents(){
     setTimeout(hardRefreshApp, 400);
   });
   const logoutBtn = document.getElementById('logoutBtn');
-  if(logoutBtn) logoutBtn.addEventListener('click', ()=>{
-    orderScope='active';shiftScope='all';shiftDraft={};orderQuery=shiftQuery='';    floorFilter='all';floorView='';waiterPage='hall';kitchenPage='queue';state.adminTab='home';state.cashierTab='main';teardownRealtimeSync();
-    clearSession();
-    state.role=null; state.currentUser=null; state.activeTable=null; state.formOpen=false;
-    state.showAddForm=false; state.editingId=null; state.confirmDeleteId=null; state.confirmResetMenu=false; state.confirmDeleteOldOrders=false;
-    state.showAddTableForm=false; state.editingTableId=null; state.confirmDeleteTableId=null;
-    state.showAddAccountForm=false; state.editingAccountId=null; state.confirmDeleteAccountId=null;
-    state.loginError=null;
-    state.takeawayOpen=false; state.takeawayItems={};
-    state.scheduledOpen=false; state.scheduledItems={};
-    state.viewingOrderId=null; state.viewingMode=null;
-    state.previewUsername=null;
-    render();
-  });
+  if(logoutBtn)logoutBtn.onclick=async()=>{teardownRealtimeSync();await identity.signOut();location.reload()};
+
   const backBtn = document.getElementById('backToAdminBtn');
   if(backBtn) backBtn.addEventListener('click', ()=>{ state.role='admin'; state.activeTable=null; state.previewUsername=null; render(); });
 }
@@ -5308,7 +5111,7 @@ function renderTicketOverlay(){
       ${mode==='edit' && !currentOrder && state.role==='waiter' ? `
        <div class="form-box" style="margin:10px 20px 14px;display:block;">
          <div style="font-weight:700;font-size:13px;margin-bottom:10px;">📞 Рақами телефони клиент (9 рақам)</div>
-         <input id="arrivalPhone" inputmode="numeric" maxlength="9" pattern="[0-9]{9}" value="${escapeHtml(state.customerPhone||'')}" placeholder="918765432" style="display:block;width:180px;margin-top:5px;padding:9px 11px;border:1px solid var(--line);border-radius:9px;background:var(--white);font-family:inherit;font-size:14px;letter-spacing:1px;">
+         <input id="arrivalPhone" inputmode="numeric" maxlength="9" pattern="[0-9]{9}" value="${escapeHtml(state.customerPhone||'')}" placeholder="918766432" style="display:block;width:180px;margin-top:5px;padding:9px 11px;border:1px solid var(--line);border-radius:9px;background:var(--white);font-family:inherit;font-size:14px;letter-spacing:1px;">
        </div>` : ''}
 
       <div class="receipt">
@@ -6087,8 +5890,7 @@ function renderAdminStaff(){
       <button class="btn-ghost" id="cancelEditAccount">Бекор</button>
     </div>` : '';
 
-  const defaultPwWarning = state.accounts.some(a=>a.username==='admin' && a.password==='admin123')
-    ? `<p style="font-size:12px;color:var(--brick);font-weight:600;margin:-8px 0 16px;">⚠ Пароли пешфарз фаъол аст</p>` : '';
+  const defaultPwWarning = '';
 
   const logEntries = (state.activityLog||[]).slice(0, 50);
   const logHtml = logEntries.length ? logEntries.map(e=>`
@@ -7628,28 +7430,14 @@ async function checkForUpdate(){
     if(data && data.version && data.version !== APP_VERSION) showUpdateBanner();
   }catch(e){}
 }
-setInterval(checkForUpdate, 3*60*1000); // every 3 minutes
-document.addEventListener('visibilitychange', ()=>{
-  if(document.visibilityState==='visible') checkForUpdate();
-});
-window.addEventListener('online', checkForUpdate);
-checkForUpdate(); // one soon after launch too, not just on the long timer
+identity.setPersistence(firebase.auth.Auth.Persistence.SESSION).then(()=>{
+ identity.onAuthStateChanged(async user=>{
+  try{
+    if(!user&&profile){location.reload();return}
+    await init();
+  }catch(e){console.error(e);state.loadError=true;state.loaded=true;render()}
+  finally{document.getElementById('intro')?.remove()}
+ })
+}).catch(()=>{document.getElementById('intro').textContent='Хатои воридшавӣ'});
+</script></body></html>
 
-if(firebaseConfig?.projectId!=='oshi-muhammad'){
- document.getElementById('intro').remove();
- document.getElementById('app').innerHTML='<main class="role-select"><h1>Оши Муҳаммад</h1><p>Пойгоҳи нави Firebase ҳанӯз пайваст нашудааст.</p></main>';
-}else init().catch(err=>{
-  console.error(err);state.loaded=true;state.loadError=true;render();
-}).finally(()=>{
-  const intro=document.getElementById('intro');
-  intro.style.opacity='0';setTimeout(()=>intro.remove(),320);
-});
-
-if('serviceWorker' in navigator){
-  window.addEventListener('load', ()=>{
-    navigator.serviceWorker.register('sw.js').catch(()=>{});
-  });
-}
-</script>
-</body>
-</html>
