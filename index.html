@@ -690,6 +690,115 @@ body:has(.overlay){overflow:hidden}
  .entry .login-box{padding:24px;gap:16px}
 }
 @media(max-height:650px) and (max-width:820px){.entry{gap:10px;padding-block:16px}.entry .login-box{padding:18px;gap:12px}.entryArt .oshMark{width:112px}}
+</style><style>/* Shared staff workspace */
+:root {
+ --mist: radial-gradient(ellipse 72% 54% at 5% 0%,#a0e0d69c,transparent 99%),radial-gradient(ellipse 61% 55% at 103% 12%,#ffe4acb8,transparent 98%),radial-gradient(ellipse 60% 60% at 94% 96%,#9ddad3a3,transparent 100%),linear-gradient(135deg,#f0f8f5,#f9f7f0 64%,#edf7f6);
+ --frost: linear-gradient(125deg,#ffffffed,#ffffffa8);
+ --polish:inset 0 1px 1px #fff,inset 0 -1px 2px #427e7714,0 8px 26px #164f4a09,0 2px 5px #164f4a06;
+ --jade:radial-gradient(ellipse 80% 90% at 28% -30%,#ffffff72,transparent),linear-gradient(145deg,#10867a,#05665e 65%,#07504d);
+ --rim:inset 0 1px 1px #ffffffa1,inset 0 -2px 4px #00302f36,0 4px 10px #0e625a28;
+}
+.workspace,.overlay{--ink:#113936;--line:#1e62521c;--text-dim:#46635f;--sea:#075d56;--blue:#086f66;--paper:#eff7f4}
+.workspace{isolation:isolate;background:#edf6f3;color:var(--ink)}
+.workspace:before{content:'';position:fixed;inset:0;pointer-events:none;z-index:-1;background:url('data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxNDAwIDEwMDAiIHByZXNlcnZlQXNwZWN0UmF0aW89Im5vbmUiIGZpbGw9Im5vbmUiPjxwYXRoIGQ9Ik0tNjAgNDIwIEMzOTAgMjAgNjIwIDcyMCAxNTAwIDEwNSIgc3Ryb2tlPSIjZmZmIiBzdHJva2Utb3BhY2l0eT0iLjQ5IiBzdHJva2Utd2lkdGg9IjEuNSIvPjxwYXRoIGQ9Ik0tNjAgNDI5IEMzOTAgMzIgNjIwIDcyOCAxNTAwIDExOSIgc3Ryb2tlPSIjZmZmIiBzdHJva2Utb3BhY2l0eT0iLjQ5IiBzdHJva2Utd2lkdGg9IjEuNSIvPjxwYXRoIGQ9Ik0tNjAgNDM4IEMzOTAgNDQgNjIwIDczNiAxNTAwIDEzMyIgc3Ryb2tlPSIjZmZmIiBzdHJva2Utb3BhY2l0eT0iLjQ5IiBzdHJva2Utd2lkdGg9IjEuNSIvPjxwYXRoIGQ9Ik0tNjAgNDQ3IEMzOTAgNTYgNjIwIDc0NCAxNTAwIDE0NyIgc3Ryb2tlPSIjZmZmIiBzdHJva2Utb3BhY2l0eT0iLjQ5IiBzdHJva2Utd2lkdGg9IjEuNSIvPjxwYXRoIGQ9Ik0tNjAgNDU2IEMzOTAgNjggNjIwIDc1MiAxNTAwIDE2MSIgc3Ryb2tlPSIjZmZmIiBzdHJva2Utb3BhY2l0eT0iLjQ5IiBzdHJva2Utd2lkdGg9IjEuNSIvPjxwYXRoIGQ9Ik0tNjAgNDY1IEMzOTAgODAgNjIwIDc2MCAxNTAwIDE3NSIgc3Ryb2tlPSIjZmZmIiBzdHJva2Utb3BhY2l0eT0iLjQ5IiBzdHJva2Utd2lkdGg9IjEuNSIvPjxwYXRoIGQ9Ik0tNjAgNDc0IEMzOTAgOTIgNjIwIDc2OCAxNTAwIDE4OSIgc3Ryb2tlPSIjZmZmIiBzdHJva2Utb3BhY2l0eT0iLjQ5IiBzdHJva2Utd2lkdGg9IjEuNSIvPjxwYXRoIGQ9Ik0tNjAgNDgzIEMzOTAgMTA0IDYyMCA3NzYgMTUwMCAyMDMiIHN0cm9rZT0iI2ZmZiIgc3Ryb2tlLW9wYWNpdHk9Ii40OSIgc3Ryb2tlLXdpZHRoPSIxLjUiLz48cGF0aCBkPSJNLTYwIDQ5MiBDMzkwIDExNiA2MjAgNzg0IDE1MDAgMjE3IiBzdHJva2U9IiNmZmYiIHN0cm9rZS1vcGFjaXR5PSIuNDkiIHN0cm9rZS13aWR0aD0iMS41Ii8+PHBhdGggZD0iTS02MCA1MDEgQzM5MCAxMjggNjIwIDc5MiAxNTAwIDIzMSIgc3Ryb2tlPSIjZmZmIiBzdHJva2Utb3BhY2l0eT0iLjQ5IiBzdHJva2Utd2lkdGg9IjEuNSIvPjxwYXRoIGQ9Ik0tNjAgNTEwIEMzOTAgMTQwIDYyMCA4MDAgMTUwMCAyNDUiIHN0cm9rZT0iI2ZmZiIgc3Ryb2tlLW9wYWNpdHk9Ii40OSIgc3Ryb2tlLXdpZHRoPSIxLjUiLz48cGF0aCBkPSJNLTYwIDUxOSBDMzkwIDE1MiA2MjAgODA4IDE1MDAgMjU5IiBzdHJva2U9IiNmZmYiIHN0cm9rZS1vcGFjaXR5PSIuNDkiIHN0cm9rZS13aWR0aD0iMS41Ii8+PHBhdGggZD0iTS02MCA1MjggQzM5MCAxNjQgNjIwIDgxNiAxNTAwIDI3MyIgc3Ryb2tlPSIjZmZmIiBzdHJva2Utb3BhY2l0eT0iLjQ5IiBzdHJva2Utd2lkdGg9IjEuNSIvPjxwYXRoIGQ9Ik0tNjAgNTM3IEMzOTAgMTc2IDYyMCA4MjQgMTUwMCAyODciIHN0cm9rZT0iI2ZmZiIgc3Ryb2tlLW9wYWNpdHk9Ii40OSIgc3Ryb2tlLXdpZHRoPSIxLjUiLz48cGF0aCBkPSJNLTYwIDU0NiBDMzkwIDE4OCA2MjAgODMyIDE1MDAgMzAxIiBzdHJva2U9IiNmZmYiIHN0cm9rZS1vcGFjaXR5PSIuNDkiIHN0cm9rZS13aWR0aD0iMS41Ii8+PHBhdGggZD0iTS02MCA1NTUgQzM5MCAyMDAgNjIwIDg0MCAxNTAwIDMxNSIgc3Ryb2tlPSIjZmZmIiBzdHJva2Utb3BhY2l0eT0iLjQ5IiBzdHJva2Utd2lkdGg9IjEuNSIvPjxwYXRoIGQ9Ik0tNjAgNTY0IEMzOTAgMjEyIDYyMCA4NDggMTUwMCAzMjkiIHN0cm9rZT0iI2ZmZiIgc3Ryb2tlLW9wYWNpdHk9Ii40OSIgc3Ryb2tlLXdpZHRoPSIxLjUiLz48cGF0aCBkPSJNLTYwIDU3MyBDMzkwIDIyNCA2MjAgODU2IDE1MDAgMzQzIiBzdHJva2U9IiNmZmYiIHN0cm9rZS1vcGFjaXR5PSIuNDkiIHN0cm9rZS13aWR0aD0iMS41Ii8+PHBhdGggZD0iTS02MCA1ODIgQzM5MCAyMzYgNjIwIDg2NCAxNTAwIDM1NyIgc3Ryb2tlPSIjZmZmIiBzdHJva2Utb3BhY2l0eT0iLjQ5IiBzdHJva2Utd2lkdGg9IjEuNSIvPjxwYXRoIGQ9Ik0tNjAgNTkxIEMzOTAgMjQ4IDYyMCA4NzIgMTUwMCAzNzEiIHN0cm9rZT0iI2ZmZiIgc3Ryb2tlLW9wYWNpdHk9Ii40OSIgc3Ryb2tlLXdpZHRoPSIxLjUiLz48cGF0aCBkPSJNLTYwIDYwMCBDMzkwIDI2MCA2MjAgODgwIDE1MDAgMzg1IiBzdHJva2U9IiNmZmYiIHN0cm9rZS1vcGFjaXR5PSIuNDkiIHN0cm9rZS13aWR0aD0iMS41Ii8+PC9zdmc+') center top/cover no-repeat,var(--mist)}
+.workspace .rail,.workspace .topbar{background:#ffffff87;backdrop-filter:blur(24px) saturate(140%);-webkit-backdrop-filter:blur(24px) saturate(140%);border-color:#ffffffdb}
+.workspace .topbar{background:#f7fffc55;border-bottom:1px solid #ffffff91}
+.workspace .work h1{font-weight:750;letter-spacing:-.65px;color:#0b3b37}
+.workspace .rail{box-shadow:inset -1px 0 #ffffffb0,8px 0 42px #164c4206}
+.workspace .deskNav button{color:#345957;border-radius:17px}
+.workspace .deskNav button.active,.workspace .deskNav button.active:hover,
+.workspace :is(.slipFilters,.bookShifts,.floorTools) button[aria-pressed=true],
+:is(.workspace,.overlay) .cat-tab.active,.overlay .catalog .add-btn,
+.workspace .openSlip,.workspace .savePot{
+ background:var(--jade);box-shadow:var(--rim);color:white;border-color:#17776d
+}
+:is(.workspace,.overlay) button{
+ -webkit-tap-highlight-color:transparent;touch-action:manipulation;
+ transition:transform .2s cubic-bezier(.2,.85,.32,1.4),box-shadow .2s,filter .2s
+}
+:is(.workspace,.overlay) button:not(:disabled):active{transform:scale(.966);filter:brightness(.96)}
+:is(.workspace,.overlay) :focus-visible{outline:3px solid #a76b10;outline-offset:2px}
+:is(.workspace,.overlay) :is(.btn-primary,.btn-pay,.qty-btn,.icon-btn,.btn-ghost,.add-btn,.close-x,.cat-tab,.billSwitch),
+.workspace :is(.potInput,.slipAction,.bookShifts,.switchPair,.slipFilters) button{
+ border-radius:15px;background-image:linear-gradient(165deg,#ffffff26,transparent 56%,#053d3910);box-shadow:inset 0 1px 1px #ffffff82,inset 0 -1px 2px #153d391c,0 3px 6px #133e3810
+}
+:is(.workspace,.overlay) .btn-primary:not([style*="background"]):not(:disabled),
+.workspace #showAddAccountBtn,.overlay .cat-tab.active,.overlay .catalog .add-btn{background:var(--jade);color:white;box-shadow:var(--rim)}
+.workspace #logoutBtn,.workspace .floorTools>div,.workspace .switchPair,.workspace .bookShifts{
+ background:#ffffffb3;border:1px solid #fff;border-radius:20px;box-shadow:var(--polish)
+}
+.workspace :is(.metrics button,.board section,.form-box,.stat-card,.lanes section,.pot,.place,.item-row,.salary-row,.empty-state,.receipt,.menu-row,.settings-form),
+.overlay .catalog .menu-row{
+ background:var(--frost);border:1px solid #ffffffdf;box-shadow:var(--polish);border-radius:20px;min-width:0
+}
+.workspace .settings-form{padding:18px}
+.workspace .livePot{border-color:#3aaf9b;box-shadow:inset 0 0 0 1px #3aaf9b,var(--polish)}
+.workspace .potTotals,.overlay .bill .receipt-total{background:linear-gradient(110deg,#c7f0df,#e8f9f6);color:#084b43;box-shadow:var(--polish)}
+.workspace .place.taken{background:linear-gradient(135deg,#fff,#dfedff);border-color:#a6c7ef}
+.workspace .place.waiting{background:linear-gradient(135deg,#fffcf5,#ffebcd);border-color:#efc588}
+.workspace .slip{background:#ffffffe0;border-radius:16px;margin-block:6px;box-shadow:var(--polish)}
+.workspace .xls-table{background:#ffffffdf;border-radius:14px;overflow:hidden;box-shadow:var(--polish)}
+.workspace .xls-table th{background:#105e58;color:white}
+.workspace .xls-table td{border-color:#23615416}
+.workspace .xls-table tr:nth-child(even) td:not(.total-cell){background:#eff8f58c}
+:is(.workspace,.overlay) :is(input:not([type=checkbox],[type=radio]),select,textarea){
+ border-color:#bdcec9;border-radius:13px;box-shadow:inset 0 2px 4px #14413809
+}
+.overlay{background:#062d2994;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+.overlay .ticket-wrap{background:var(--mist);border:1px solid #ffffffb3}
+.overlay .ticket-head,.overlay .bill,.overlay .receipt{background:#ffffffed}
+.overlay .ticket-head{border-bottom:1px solid #cde1da}
+.overlay .ticket-actions{border-radius:14px}
+.workspace .metrics button{position:relative;isolation:isolate;overflow:hidden;border-radius:24px}
+.workspace .metrics button:first-child{background:radial-gradient(ellipse at 100% 120%,#3ebab6,transparent 58%),var(--jade);border-color:#1c9486;color:#fff;box-shadow:var(--rim)}
+.workspace .metrics button:first-child:after{content:'';position:absolute;right:-38px;bottom:-75px;width:134px;height:134px;border-radius:50%;box-shadow:0 0 0 1px #ffffff61,0 0 0 15px #ffffff0d,0 0 0 16px #ffffff44,0 0 0 31px #ffffff09,0 0 0 32px #ffffff32;z-index:-1}
+.workspace .metrics svg{width:34px;height:34px;padding:7px;flex:none;border-radius:12px;background:#d2f2e8;color:#09665d}
+.workspace .metrics button:first-child svg{background:#ffffff26;color:#fff}
+.workspace .metrics button:nth-child(2) svg{background:#e3edff;color:#36518e}
+.workspace .metrics button:last-child svg{background:#ffedce;color:#975311}
+.workspace .metrics strong{font-variant-numeric:tabular-nums;margin-top:13px}
+.workspace .board section{border-radius:24px}
+.workspace .board h2 button,.workspace .miniFloor button{border-radius:14px;box-shadow:var(--polish)}
+.workspace .board h2 button{background:#e4f5ef;padding:8px 12px}
+.workspace .miniFloor button[data-seat]{background:#ffe4b2;color:#854409}
+.workspace .bars{background:repeating-linear-gradient(#0b5d5314 0 1px,transparent 1px 25%);gap:2.6%;height:clamp(112px,18vh,186px)}
+.workspace .bars i{max-width:28px;border-radius:20px;background:linear-gradient(#38bea8,#057569);min-height:3px}
+.workspace .bars .now{background:linear-gradient(transparent,#20a98e14);border-radius:14px}
+.workspace .bars .now small{font-weight:800;color:#00655b}
+.workspace .bars .now i{background:#c58728}
+.workspace .today .feed{padding-inline:8px;border-radius:12px}
+.workspace .board footer b{margin-right:4px}
+.workspace .board footer span{display:inline-flex;align-items:center;gap:6px;font-size:13px}
+.workspace .board footer span:before{content:'';width:8px;height:8px;border-radius:50%;background:#0b9280}
+.workspace .board footer span+span:before{background:#cc8d32}
+@media(hover:hover){
+ :is(.workspace,.overlay) button:not(:disabled):hover{filter:brightness(1.045);transform:translateY(-1px)}
+ .workspace .metrics button:not(:first-child):hover{background:#fff}
+}
+@media(max-width:1000px){
+ .workspace .rail{left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));padding:5px;border-radius:24px;border:1px solid #fff;background:#ffffffde;box-shadow:0 10px 32px #103d3826,inset 0 1px white;max-height:70dvh}
+ .workspace{padding-bottom:calc(96px + env(safe-area-inset-bottom))}
+ .workspace .deskNav.expanded{gap:6px;padding:6px}
+ .workspace .deskNav button{font-size:clamp(10px,2.6vw,12px);line-height:1.18;overflow-wrap:anywhere}
+ .workspace .work .container{padding-top:14px}
+}
+@media(max-width:540px){
+ .workspace .metrics button{padding:13px;border-radius:20px}
+ .workspace .metrics span{gap:6px;font-size:12px;min-height:32px}
+ .workspace .metrics svg{width:27px;height:27px;padding:5px;border-radius:9px}
+ .workspace .board section{padding:15px;border-radius:20px}
+ .workspace .board footer{gap:8px}
+ .workspace .board footer span{font-size:12px}
+ .workspace .bars small{font-size:10px}
+ .workspace .xls-table td,.workspace .xls-table th{padding-inline:4px}
+ .workspace .rail:not(:has(.expanded)) .deskNav button{padding-inline:0}
+ .workspace .form-box input,.overlay input{font-size:16px}
+}
+@media(prefers-reduced-motion:reduce){:is(.workspace,.overlay) button{transition:none!important;transform:none!important}}
+@media print{.workspace:before,.workspace .rail{display:none}.workspace{background:white;display:block}}
+
+.workspace .slipAction .openSlip,.workspace .potInput .savePot,.workspace .bookShifts button[aria-pressed=true],.workspace .slipFilters button[aria-pressed=true]{background:var(--jade);color:white;box-shadow:var(--rim)}
+@media(max-width:450px){.workspace .topbar .clock{display:none}.workspace .slipFilters button{min-width:0}.workspace .potInput{flex-wrap:wrap}.workspace .potInput input{min-width:55px}}
 </style></head><body>
 <div id="intro" role="status"><div class="oshMark"><img src="./logo.png?v=230" alt="Oshi Muhammad — Ошхона"><svg viewBox="0 0 1254 1254" aria-hidden="true" fill="none" stroke="#ffd115" stroke-linecap="round"><path stroke-width="14" d="M606 302 C535 242 698 234 625 160"/><path stroke-width="10" d="M653 302 C615 267 708 252 678 209"/></svg></div></div>
 <div id="app"></div><div class="toast" id="toast"></div>
@@ -713,7 +822,7 @@ const firebaseConfig = Object.freeze({
 const cafeParam=new URLSearchParams(location.search).get('cafe');
 const CAFE_ID=cafeParam??(location.pathname.endsWith('/index.html')?'muhammad':'');
 if(!['','muhammad','showroom'].includes(CAFE_ID))location.replace('./');
-const scopeName=CAFE_ID||'root',APP_VERSION='2.5.1';
+const scopeName=CAFE_ID||'root',APP_VERSION='2.6.0';
 const instance=firebase.initializeApp(firebaseConfig,scopeName);
 const identity=instance.auth(),db=instance.firestore();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(console.warn);
@@ -3562,8 +3671,8 @@ function dayDesk(){
  return `<div class="container today">
  <div class="metrics">${cards.map(([k,t,v])=>`<button data-jump="${k}"><span>${symbol(k)}${t}</span><strong>${v}</strong></button>`).join('')}</div>
  <div class="board"><section><h2>Фурӯш аз рӯйи соат</h2>
- <div class="bars">${hours.map((v,i)=>`<div title="${i*2}:00 · ${fmtMoney(v)}"><i style="height:${Math.max(2,v/peak*100)}%"></i><small>${String(i*2).padStart(2,'0')}</small></div>`).join('')}</div>
- <footer>Нақд <b>${fmtMoney(sum(paid,'cashAmount'))}</b> Ғайринақд <b>${fmtMoney(sum(paid,'noncashAmount'))}</b></footer></section>
+ <div class="bars">${hours.map((v,i)=>`<div class="${i===Math.floor(new Date().getHours()/2)?'now':''}" title="${i*2}:00 · ${fmtMoney(v)}"><i style="height:${Math.max(2,v/peak*100)}%"></i><small>${String(i*2).padStart(2,'0')}</small></div>`).join('')}</div>
+ <footer><span>Нақд <b>${fmtMoney(sum(paid,'cashAmount'))}</b></span><span>Ғайринақд <b>${fmtMoney(sum(paid,'noncashAmount'))}</b></span></footer></section>
  <section><h2>Толор <button data-jump="tables">Ҳама →</button></h2>
  <div class="miniFloor">${sortedTables().map(t=>`<button title="${escapeHtml(t.name)}" ${activeOrderForTable(t.id)?`data-seat="${t.id}"`:'data-jump="tables"'}>${escapeHtml(t.name.replace(/^Мизи?\s*/i,'')||t.name)}</button>`).join('')||'<button data-jump="tables">+ Миз</button>'}</div>
  <footer>${state.tables.length-busy} озод · ${busy} банд</footer></section>
