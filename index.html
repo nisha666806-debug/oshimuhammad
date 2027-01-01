@@ -397,12 +397,12 @@ button:active{transform:scale(.985)}
 .work .section-title{font-size:18px;letter-spacing:-.3px}
 .metrics,.board,.lanes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
 .metrics button,.board section,.lanes section,.form-box,.stat-card{background:white;border-radius:20px;border:1px solid var(--line);box-shadow:0 4px 16px #16392d05;min-width:0}
+.metrics{grid-template-columns:repeat(3,minmax(0,1fr))}
 .metrics button{text-align:left;padding:20px;overflow-wrap:anywhere}
 .metrics button:first-child,.metrics button:first-child:hover{color:white;background:radial-gradient(circle at 105% 120%,transparent 28%,#ffffff18 29% 30%,transparent 31% 38%,#ffffff14 39% 40%,transparent 41%),#08675d}
 .metrics span,.board h2,.feed,.board footer,.floorTools,.floorTools>div,.floorTools button,.lanes h3{display:flex;align-items:center;gap:10px}
 .metrics span{font-size:14px;font-weight:600}
 .metrics strong{display:block;font-size:clamp(21px,2vw,32px);margin-top:18px;letter-spacing:-.6px}
-.metrics button:last-child svg{color:#bf6506}
 .board{grid-template-columns:1.55fr 1fr;margin-top:16px}
 .board section,.lanes section{padding:22px;display:flex;flex-direction:column}
 .board h2,.lanes h3{font-size:17px;margin:0 0 18px;justify-content:space-between}
@@ -502,7 +502,8 @@ body:has(.overlay){overflow:hidden}
 .topbar .brand .tag{display:none}
 .work .topbar .top-right{order:-1;flex:auto;justify-content:flex-end}
 .work h1{width:100%;font-size:22px}
-.metrics{grid-template-columns:1fr 1fr;gap:10px}
+.metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.metrics button:first-child{grid-column:1/-1}
 .metrics button{padding:15px}
 .metrics span{font-size:12px}
 }
@@ -755,7 +756,6 @@ body:has(.overlay){overflow:hidden}
 .workspace .metrics svg{width:34px;height:34px;padding:7px;flex:none;border-radius:12px;background:#d2f2e8;color:#09665d}
 .workspace .metrics button:first-child svg{background:#ffffff26;color:#fff}
 .workspace .metrics button:nth-child(2) svg{background:#e3edff;color:#36518e}
-.workspace .metrics button:last-child svg{background:#ffedce;color:#975311}
 .workspace .metrics strong{font-variant-numeric:tabular-nums;margin-top:13px}
 .workspace .board section{border-radius:24px}
 .workspace .board h2 button,.workspace .miniFloor button{border-radius:14px;box-shadow:var(--polish)}
@@ -822,7 +822,7 @@ const firebaseConfig = Object.freeze({
 const cafeParam=new URLSearchParams(location.search).get('cafe');
 const CAFE_ID=cafeParam??(location.pathname.endsWith('/index.html')?'muhammad':'');
 if(!['','muhammad','showroom'].includes(CAFE_ID))location.replace('./');
-const scopeName=CAFE_ID||'root',APP_VERSION='2.6.0';
+const scopeName=CAFE_ID||'root',APP_VERSION='2.6.1';
 const instance=firebase.initializeApp(firebaseConfig,scopeName);
 const identity=instance.auth(),db=instance.firestore();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(console.warn);
@@ -955,7 +955,7 @@ function stripUndefinedDeep(v){
   }
   return v;
 }
-async function saveOrderV2(order,stockMode=null){
+async function saveOrderV2(order){
   if(!db || !order || !order.id) return false;
   const ref=orderDocRef(order.id);
   const clean=stripUndefinedDeep({...order});
@@ -964,7 +964,7 @@ async function saveOrderV2(order,stockMode=null){
 
   for(let attempt=0;attempt<3;attempt++){
     try{
-      const written=await db.runTransaction(async tx=>{
+      await db.runTransaction(async tx=>{
         const snapshot=await tx.get(ref);
         const previous=snapshot.exists?snapshot.data():null;
         if(previous?.status==='paid'||previous?.status==='cancelled'){
@@ -975,13 +975,9 @@ async function saveOrderV2(order,stockMode=null){
           throw Error('closed');
         }
         const value={...clean};
-        if(stockMode || value.status==='cancelled'){
-          await deductForOrderDelta(tx,value,previous,stockMode==='send');
-        }else if(previous?.inventoryDeductedFor)value.inventoryDeductedFor=previous.inventoryDeductedFor;
         tx.set(ref,value);
         return value;
       });
-      if(written.inventoryDeductedFor)order.inventoryDeductedFor=written.inventoryDeductedFor;
       return true;
     }catch(e){
       const code=e && e.code ? String(e.code) : '';
@@ -1091,9 +1087,9 @@ async function fsSet(key, value){
 async function loadAll(){
   // Orders are intentionally excluded here. They live in the V2 subcollection
   // cafes/{cafeId}/orders/{orderId} and are loaded by loadOrdersV2().
-  const out = {menu:null, settings:null, reservations:null, tables:null, oshStock:null, accounts:null, inventory:null, activityLog:null, bonuses:null, expenses:null, technicalStaff:null, dailySalaryLedger:null, failed:{}};
+  const out = {menu:null, settings:null, reservations:null, tables:null, oshStock:null, accounts:null, activityLog:null, bonuses:null, expenses:null, technicalStaff:null, dailySalaryLedger:null, failed:{}};
   const parseField = async (key, outKey)=>{
-    if(profile.role!=='admin' && !(profile.role==='cashier'&&['expenses','bonuses','technicalStaff','dailySalaryLedger'].includes(key)) && !['menu','tables','settings','reservations','oshStock','inventory'].includes(key)){
+    if(profile.role!=='admin' && !(profile.role==='cashier'&&['expenses','bonuses','technicalStaff','dailySalaryLedger'].includes(key)) && !['menu','tables','settings','reservations','oshStock'].includes(key)){
        out[outKey]=key==='accounts'?[profile]:[];return;
     }
     const r = await fsGet(key);
@@ -1108,7 +1104,6 @@ async function loadAll(){
     parseField('tables', 'tables'),
     parseField('oshStock', 'oshStock'),
     parseField('accounts', 'accounts'),
-    parseField('inventory', 'inventory'),
     parseField('activityLog', 'activityLog'),
     parseField('bonuses', 'bonuses'),
     parseField('expenses', 'expenses'),
@@ -1227,47 +1222,6 @@ async function saveDailySalaryLedger(list){
   if(!ok) showToast('Хатогӣ дар нигоҳдорӣ');
   return ok;
 }
-// Inventory quantities are touched by nearly every order (auto-deducted on send, restored on
-// cancel) plus manual admin adjustments — the single most frequent source of two staff writing
-// at nearly the same instant. Unlike orders (whole records appearing/disappearing), inventory
-// changes are almost always DELTAS (subtract this recipe's usage, add this much stock back).
-// Applying deltas inside a transaction — read the live quantity, adjust it, write it back — is
-// safe no matter how many devices do this to the same or different items at once, since each
-// transaction always starts from the freshest remote value rather than a snapshot that might
-// already be stale by the time the write lands.
-async function applyInventoryDeltas(deltaMap){
-  const invIds = Object.keys(deltaMap).filter(id=>deltaMap[id]);
-  if(!invIds.length) return true;
-  if(!db){ showToast('Хатогӣ дар нигоҳдорӣ'); return false; }
-  try{
-    await db.runTransaction(async (tx)=>{
-      const ref = docRef('inventory');
-      const snap = await tx.get(ref);
-      let remote = [];
-      if(snap.exists){
-        try{ remote = JSON.parse(snap.data().value) || []; }catch(e){ remote = []; }
-      }
-      invIds.forEach(invId=>{
-        const item = remote.find(i=>i.id===invId);
-        if(item){
-          item.qty = Math.max(0, (Number(item.qty)||0) + deltaMap[invId]);
-          item.updatedAt = Date.now();
-        }
-      });
-      tx.set(ref, { value: JSON.stringify(remote) });
-      state.inventory = remote;
-    });
-    return true;
-  }catch(e){
-    console.error('applyInventoryDeltas transaction failed', e);
-    showToast('Хатогӣ дар нигоҳдории анбор');
-    return false;
-  }
-}
-async function saveInventory(inventory){
-  const ok = await fsSet('inventory', JSON.stringify(inventory));
-  if(!ok) showToast('Хатогӣ дар нигоҳдорӣ');
-}
 async function saveActivityLog(log){
   const ok = await fsSet('activityLog', JSON.stringify(log));
   if(!ok) console.warn('saveActivityLog failed');
@@ -1344,7 +1298,7 @@ async function downloadBackup(){
     cafeName: state.settings.cafeName,
     menu: state.menu, orders: backupOrders, settings: state.settings,
     reservations: state.reservations, tables: state.tables, oshStock: state.oshStock,
-    accounts: safeAccounts, inventory: state.inventory, activityLog: state.activityLog, bonuses: state.bonuses, dailyClosures: state.dailyClosures, expenses: state.expenses
+    accounts: safeAccounts, activityLog: state.activityLog, bonuses: state.bonuses, dailyClosures: state.dailyClosures, expenses: state.expenses
   };
   const blob = new Blob([JSON.stringify(data, null, 2)], {type:'application/json'});
   const url = URL.createObjectURL(blob);
@@ -1391,7 +1345,6 @@ let state = {
   currentUser:null,         // {username, role}
   loginError:null,
   needsSetup:false,
-  inventory:[],
   activityLog:[],
   bonuses:[],
   dailyClosures:[],
@@ -1406,11 +1359,7 @@ let state = {
   seenPendingIds:null,
   seenCashierOrderIds:null,
   customerPhone:'',
-  showAddInvForm:false,
-  recipeDraft:{},
   menuFormDraft:{name:'', price:'', cat:'', unit:'dona'},
-  editingInvId:null,
-  confirmDeleteInvId:null,
   loadError:false,
   setupError:null,
   showAddAccountForm:false,
@@ -1902,16 +1851,12 @@ async function init(){
   },e=>{if(e.code==='permission-denied')revoke()});
   state.currentUser=profile;state.role=profile.role;
   const all = await loadAll();
-  const {menu, settings, reservations, tables, oshStock, accounts, inventory, activityLog, bonuses, expenses, technicalStaff, dailySalaryLedger, failed} = all;
+  const {menu, settings, reservations, tables, oshStock, accounts, activityLog, bonuses, expenses, technicalStaff, dailySalaryLedger, failed} = all;
 
   // Load active orders once at startup; paid orders are loaded without duplication by setupRealtimeSync() only for roles that need them.
   const ordersResult = await loadActiveOrdersV2();
   const orders = (ordersResult.ok && Array.isArray(ordersResult.value)) ? ordersResult.value : [];
 
-  // EVERY field must load successfully before we touch anything. A failed read must NEVER be
-  // treated as "this data doesn't exist yet" — that is exactly what caused real staff/order/
-  // inventory data to be silently wiped in the past. If ANY field failed to load (network
-  // blip etc.), show a retry screen and write nothing at all until a full, successful load.
   const anyFailed = Object.keys(failed).some(k=>failed[k]);
   if(anyFailed || !ordersResult.ok){
     state.loadError = true;
@@ -1932,7 +1877,6 @@ async function init(){
   if(!settings?.cafeName || settings.cafeName==='Оши '+'Форам') state.settings.cafeName=DEFAULT_SETTINGS.cafeName;
   state.reservations = reservations || {};
   state.oshStock = normalizeOshStock(oshStock || {date:'', kg:0});
-  state.inventory = inventory || [];
   state.activityLog = activityLog || [];
   state.bonuses = bonuses || [];
   state.dailyClosures = [];
@@ -2023,8 +1967,8 @@ function setupRealtimeSync(){
   }
   const isWaiterOrChef = (state.role==='waiter' || state.role==='chef' || state.role==='oshbar') && !(state.currentUser && state.currentUser.role==='admin');
   const fields = isWaiterOrChef
-    ? [['menu','menu'],['settings','settings'],['tables','tables'],['oshStock','oshStock'],['inventory','inventory']]
-    : [['menu','menu'],['settings','settings'],['tables','tables'],['oshStock','oshStock'],['accounts','accounts'],['inventory','inventory'],['bonuses','bonuses'],['dailyClosures','dailyClosures'],['technicalStaff','technicalStaff'],['dailySalaryLedger','dailySalaryLedger']];
+    ? [['menu','menu'],['settings','settings'],['tables','tables'],['oshStock','oshStock']]
+    : [['menu','menu'],['settings','settings'],['tables','tables'],['oshStock','oshStock'],['accounts','accounts'],['bonuses','bonuses'],['dailyClosures','dailyClosures'],['technicalStaff','technicalStaff'],['dailySalaryLedger','dailySalaryLedger']];
   fields.filter(([key])=>key!=='accounts'||profile.role==='admin').forEach(([key,stateKey])=>{
     try{
       const unsub=docRef(key).onSnapshot(snap=>{
@@ -2068,7 +2012,7 @@ async function pollOrdersFast(){
 }
 
 // Full fallback is intentionally less frequent because it reads many documents. It is still
-// useful for settings/tables/inventory if a listener silently goes stale.
+// useful for settings/tables if a listener silently goes stale.
 let __fullWatchdogInterval = null;
 function startFullSyncWatchdog(){
   // onSnapshot listeners cover all fields — full polling every 30s is redundant
@@ -2562,7 +2506,7 @@ async function saveTicket(sendFlag, opts){
     }
   }
   // Save ONLY the order being created/edited.
-  const saved=await saveOrderV2(order,sendFlag?'send':'draft');
+  const saved=await saveOrderV2(order);
   if(!saved){
     showToast('Хатогӣ ҳангоми нигоҳдории фармоиш');
     return false;
@@ -2668,7 +2612,6 @@ async function commitPaidOrderAtomic(orderId, cashAmount, noncashAmount){
         lockedAt:now,
         updatedAt:now
       };
-      await deductForOrderDelta(tx,paid,remote);
       const paidClean=stripUndefinedDeep(paid);
       tx.set(ref,paidClean,{merge:true});
       return {ok:true,order:paidClean};
@@ -3093,9 +3036,6 @@ async function cancelOrphanOrder(id){
   await logActivity('Фармоиши бесоҳибро бекор кард (мизи нест)');
   showToast('Фармоиш бекор карда шуд');
 }
-// Cancel an active (not-yet-paid) order — e.g. the customer changed their mind. Any inventory
-// already deducted for it (recipe-based, from sending to kitchen) is restored, since the food
-// was never actually used.
 async function cancelOrder(id){
   const order=state.orders.find(o=>o.id===id);
   if(!order) return;
@@ -3106,103 +3046,9 @@ async function cancelOrder(id){
   order.status='cancelled'; order.cancelledAt=Date.now();
   order.cancelledBy=actingUsername()||'?'; order.updatedAt=Date.now();
   order.cancelReason=order.cancelReason||'Бекор карда шуд';
-  order.inventoryDeductedFor={};
   const ok=await saveOrderV2(order); if(!ok) return;
   await logActivity('Фармоишро бекор кард: '+label);
   showToast('Фармоиш бекор карда шуд');
-}
-/* ---------- Inventory (анбор) ---------- */
-async function addInventoryItem(name, unit, qty, unitCost, minThreshold){
-  if(!name){ showToast('Номи маҳсулотро нависед'); return; }
-  const item = {
-    id: uid('inv'), name, unit: unit||'kg',
-    qty: Math.max(0, Number(qty)||0),
-    unitCost: Math.max(0, Number(unitCost)||0),
-    minThreshold: Math.max(0, Number(minThreshold)||0),
-    updatedAt: Date.now()
-  };
-  state.inventory.push(item);
-  await saveInventory(state.inventory);
-  await logActivity('Ба анбор илова кард: '+name);
-  showToast('Маҳсулот ба анбор илова шуд');
-}
-async function updateInventoryItem(id, name, unit, qty, unitCost, minThreshold){
-  const item = state.inventory.find(i=>i.id===id);
-  if(!item) return;
-  item.name = name || item.name;
-  item.unit = unit || item.unit;
-  item.qty = Math.max(0, Number(qty)||0);
-  item.unitCost = Math.max(0, Number(unitCost)||0);
-  item.minThreshold = Math.max(0, Number(minThreshold)||0);
-  item.updatedAt = Date.now();
-  await saveInventory(state.inventory);
-  await logActivity('Маҳсулоти анборро тағйир дод: '+item.name);
-  showToast('Тағйирот сабт шуд');
-}
-async function deleteInventoryItem(id){
-  const item = state.inventory.find(i=>i.id===id);
-  state.inventory = state.inventory.filter(i=>i.id!==id);
-  await saveInventory(state.inventory);
-  await logActivity('Аз анбор нест кард: '+(item?item.name:id));
-  showToast('Маҳсулот аз анбор нест шуд');
-}
-async function adjustInventoryQty(id, delta){
-  const item = state.inventory.find(i=>i.id===id);
-  if(!item) return;
-  await applyInventoryDeltas({[id]: delta});
-  await logActivity((delta>0?'Ба анбор илова кард ':'Аз анбор кам кард ')+Math.abs(delta)+' '+(item.unit==='kg'?'кг':item.unit==='l'?'литр':'дона')+' '+item.name);
-  showToast(delta>0 ? 'Илова шуд' : 'Кам карда шуд');
-}
-/* ---------- Recipe-based automatic inventory deduction ---------- */
-function computeInventoryDeduction(orderItems){
-  const deduction = {};
-  orderItems.forEach(it=>{
-    const menuItem = state.menu.find(m=>m.id===baseMenuId(it.menuId));
-    if(!menuItem || !menuItem.recipe || !menuItem.recipe.length) return;
-    const soldAmount = menuItem.unit==='kg' ? (it.qty/1000) : it.qty; // recipe is "per 1kg" or "per 1 dona"
-    menuItem.recipe.forEach(r=>{
-      deduction[r.invId] = (deduction[r.invId]||0) + (Number(r.qty)||0) * soldAmount;
-    });
-  });
-  return deduction;
-}
-async function applyInventoryDeduction(deduction){
-  const deltas = {};
-  Object.keys(deduction).forEach(invId=>{ deltas[invId] = -deduction[invId]; }); // negative = subtract
-  return await applyInventoryDeltas(deltas);
-}
-// Deducts only the DELTA vs what was already deducted for this order before (so re-sending
-// an order after adding more items doesn't double-subtract the items already accounted for).
-async function deductForOrderDelta(tx,order,previous,send=false){
-  const old=previous?.inventoryDeductedFor||{};
-  // Waiters cannot write inventory. Charge outstanding quantities at checkout.
-  if(profile.role==='waiter'){
-    if(previous?.inventoryDeductedFor)order.inventoryDeductedFor=old;
-    else delete order.inventoryDeductedFor;
-    return;
-  }
-  const next={};
-  if(order.status!=='cancelled'){
-    for(const it of order.items||[]){
-      const qty=Math.max(0,Number(it.qty)||0);
-      const committed=order.status==='paid'?qty:isOshDiscountItem(it)?effectiveSentQty(it,order):send?qty:Math.min(qty,Number(old[it.menuId])||0);
-      next[it.menuId]=(next[it.menuId]||0)+committed;
-    }
-  }
-  const changes=Array.from(new Set([...Object.keys(old),...Object.keys(next)]),menuId=>({
-    menuId,qty:(next[menuId]||0)-(old[menuId]||0)
-  })).filter(it=>it.qty);
-  const amounts=computeInventoryDeduction(changes);
-  order.inventoryDeductedFor=next;
-  if(!Object.keys(amounts).length)return;
-  const ref=docRef('inventory'),snapshot=await tx.get(ref);
-  const stock=snapshot.exists?JSON.parse(snapshot.data().value):[];
-  for(const row of stock){
-    if(!amounts[row.id])continue;
-    row.qty=Number(((Number(row.qty)||0)-amounts[row.id]).toFixed(6));
-    row.updatedAt=Date.now();
-  }
-  tx.set(ref,{value:JSON.stringify(stock),updatedAt:Date.now()});
 }
 function accountCommissionPct(accOrUsername){
   const acc = (typeof accOrUsername === 'string')
@@ -3422,16 +3268,16 @@ function getItemCategory(it){
 }
 
 /* ============ ADMIN: MENU CRUD ============ */
-async function addMenuItem(name, price, category, unit, recipe, noService){
-  const item = {id:uid('m'), name, price:Number(price), category, unit:unit||'dona', recipe: recipe||[], noService: !!noService};
+async function addMenuItem(name, price, category, unit, noService){
+  const item = {id:uid('m'), name, price:Number(price), category, unit:unit||'dona', noService: !!noService};
   state.menu.push(item);
   await saveMenu(state.menu);
   await logActivity('Хӯроки нав илова кард: '+name);
   showToast('Хӯрок илова шуд');
 }
-async function updateMenuItem(id, name, price, category, unit, recipe, noService){
+async function updateMenuItem(id, name, price, category, unit, noService){
   const item = state.menu.find(m=>m.id===id);
-  if(item){ item.name=name; item.price=Number(price); item.category=category; item.unit=unit||'dona'; item.recipe = recipe||[]; item.noService = !!noService; }
+  if(item){ item.name=name; item.price=Number(price); item.category=category; item.unit=unit||'dona'; item.noService = !!noService; }
   await saveMenu(state.menu);
   await logActivity('Хӯрокро тағйир дод: '+name);
   showToast('Тағйирот сабт шуд');
@@ -3616,7 +3462,7 @@ function render(){
 }
 
 const desk={
- admin:[['home','Имрӯз'],['tables','Мизҳо'],['orders','Фармоишҳо'],['osh','Ош ва бастҳо'],['menu','Меню'],['inventory','Анбор'],['report','Ҳисобот'],['staff','Кормандон'],['salary','Маош'],['settings','Танзимот']],
+ admin:[['home','Имрӯз'],['tables','Мизҳо'],['orders','Фармоишҳо'],['osh','Ош ва бастҳо'],['menu','Меню'],['report','Ҳисобот'],['staff','Кормандон'],['salary','Маош'],['settings','Танзимот']],
  cashier:[['main','Касса'],['takeaway','Собой'],['orders','Фармоишҳо'],['osh','Ош ва бастҳо'],['report','Ҳисобот'],['salary','Маош']],
  waiter:[['hall','Толор'],['mine','Мизҳои ман'],['schedule','Вақтдор']],
  chef:[['queue','Навбат'],['history','Бурда шуд']],oshbar:[['queue','Навбат'],['history','Бурда шуд']]
@@ -3627,7 +3473,6 @@ const icons={
  orders:'M5 3h14v18l-3-2-4 2-4-2-3 2z M9 8h6m-6 4h4',
  osh:'M2 12h20q-1 8-10 8T2 12M7 8l1-4m4 4 1-5m4 5 1-4',
  menu:'M4 3v6q3 4 6 0V3M7 3v18M19 21V3q-5 3-4 11h4',
- inventory:'M3 7l9-5 9 5v10l-9 5-9-5z M3 7l9 5 9-5M12 12v10M8 5l9 5',
  report:'M4 4v16h17M8 16v-4m5 4V6m5 10V9',
  staff:'M15 21v-2a6 5 0 0 0-12 0v2M9 4a4 4 0 1 0 .1 0M16 5q6 3 0 7m2 3q4 1 3 6',
  salary:'M3 6h18v14H3zM3 6l14-4v4m4 5h-6v4h6',
@@ -3663,11 +3508,11 @@ function bindDesk(){
 function dayDesk(){
  const paid=state.orders.filter(o=>o.status==='paid'&&isToday(o.paidAt)), open=state.orders.filter(o=>o.status==='active');
  const sum=(rows,k)=>rows.reduce((a,o)=>a+(Number(o[k])||0),0);
- const total=sum(paid,'total'),busy=occupiedTableCount(),low=state.inventory.filter(i=>i.qty<i.minThreshold);
+ const total=sum(paid,'total'),busy=occupiedTableCount();
  const hours=Array(12).fill(0);
  paid.forEach(o=>hours[Math.floor(new Date(o.paidAt).getHours()/2)]+=Number(o.total)||0);
  const peak=Math.max(...hours,1);
- const cards=[['report','Фурӯши имрӯз',fmtMoney(total)],['orders','Чекҳои кушода',open.length],['tables','Мизҳои банд',busy+' / '+state.tables.length],['inventory','Захираи кам',low.length]];
+ const cards=[['report','Фурӯши имрӯз',fmtMoney(total)],['orders','Чекҳои кушода',open.length],['tables','Мизҳои банд',busy+' / '+state.tables.length]];
  return `<div class="container today">
  <div class="metrics">${cards.map(([k,t,v])=>`<button data-jump="${k}"><span>${symbol(k)}${t}</span><strong>${v}</strong></button>`).join('')}</div>
  <div class="board"><section><h2>Фурӯш аз рӯйи соат</h2>
@@ -4173,7 +4018,7 @@ async function submitTakeaway(cashAmount, noncashAmount){
   if(state.savingTakeaway)return;
   state.savingTakeaway=true;
   try{
-    if(!await saveOrderV2(order,'send')){showToast('Сабт нашуд');return;}
+    if(!await saveOrderV2(order)){showToast('Сабт нашуд');return;}
   }finally{state.savingTakeaway=false;}
   if(!state.orders.some(x=>x.id===order.id))state.orders.push(order);
   speakPaymentSuccess(order);
@@ -4270,7 +4115,7 @@ async function sendScheduledTakeawayToKitchen(orderId){
   order.sentToKitchen = true;
   order.updatedAt = Date.now();
   order.sentToKitchenAt=Date.now();
-  if(!await saveOrderV2(order,'send')){showToast('Сабт нашуд');return;}
+  if(!await saveOrderV2(order)){showToast('Сабт нашуд');return;}
   showToast('Ба ошпаз фиристода шуд');
 }
 function openOrderView(id, mode){
@@ -4652,7 +4497,6 @@ function renderOrderViewOverlay(){
     <div class="form-box" style="border-color:var(--brick);margin:10px 20px 0;width:auto;">
       <div style="width:100%;">
         <p style="font-size:13px;color:var(--brick);font-weight:700;margin:0 0 4px;">⚠️ Фармоишро бекор кунем?</p>
-        <p style="font-size:12px;color:#6b5f4d;margin:0 0 10px;">Мавод ба анбор бармегардад.</p>
         <button class="btn-pay" style="padding:8px 16px;margin-right:8px;" id="confirmCancelOrderBtn">Ҳа, бекор кун</button>
         <button class="btn-ghost" id="cancelCancelOrderBtn">Не</button>
       </div>
@@ -5239,7 +5083,6 @@ function renderTicketOverlay(){
     <div class="form-box" style="border-color:var(--brick);margin:10px 20px 0;width:auto;">
       <div style="width:100%;">
         <p style="font-size:13px;color:var(--brick);font-weight:700;margin:0 0 4px;">⚠️ Фармоишро бекор кунем?</p>
-        <p style="font-size:12px;color:#6b5f4d;margin:0 0 10px;">Мавод ба анбор бармегардад.</p>
         <button class="btn-pay" style="padding:8px 16px;margin-right:8px;" id="confirmCancelOrderBtn">Ҳа, бекор кун</button>
         <button class="btn-ghost" id="cancelCancelOrderBtn">Не</button>
       </div>
@@ -5545,7 +5388,6 @@ function renderAdmin(){
   else if(state.adminTab==='osh') body = renderOshShiftsSection();
   else if(state.adminTab==='orders') body = renderAdminOrders();
   else if(state.adminTab==='menu') body = renderAdminMenu();
-  else if(state.adminTab==='inventory') body = renderAdminInventory();
   else if(state.adminTab==='report') body = renderAdminReport();
   else if(state.adminTab==='staff') body = renderAdminStaff();
   else if(state.adminTab==='salary') body = renderAdminSalary();
@@ -5555,97 +5397,6 @@ function renderAdmin(){
 
 }
 
-function renderAdminInventory(){
-  const unitLabel = {kg:'кг', l:'литр', dona:'дона'};
-  const items = [...state.inventory].sort((a,b)=>a.name.localeCompare(b.name));
-  const totalValue = items.reduce((s,i)=>s+(i.qty*i.unitCost),0);
-  const lowStock = items.filter(i=>i.minThreshold>0 && i.qty<i.minThreshold);
-
-  const lowStockHtml = lowStock.length ? `
-    <div class="section-title" style="margin-top:0;color:var(--brick);">⚠️ Маҳсулоти кам монда</div>
-    ${lowStock.map(i=>`
-      <div class="item-row" style="border-color:var(--brick);">
-        <div class="info">
-          <div class="nm">${escapeHtml(i.name)}</div>
-          <div class="cat" style="color:var(--brick);">${i.qty} ${unitLabel[i.unit]||i.unit} монд (ҳадди ҳушдор: ${i.minThreshold} ${unitLabel[i.unit]||i.unit})</div>
-        </div>
-      </div>`).join('')}
-  ` : '';
-
-  const rows = items.map(i=>{
-    const confirming = state.confirmDeleteInvId === i.id;
-    const isLow = i.minThreshold>0 && i.qty<i.minThreshold;
-    const value = i.qty*i.unitCost;
-    return `
-    <div class="item-row" style="${isLow?'border-color:var(--brick);':''}">
-      <div class="info">
-        <div class="nm">${escapeHtml(i.name)} ${isLow?'⚠️':''}</div>
-        <div class="cat">${i.qty} ${unitLabel[i.unit]||i.unit} · ${fmtMoney(i.unitCost)}/${unitLabel[i.unit]||i.unit} · арзиш: ${value.toFixed(1)} смн</div>
-      </div>
-      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end;">
-        ${confirming ? `
-          <span style="font-size:12px;color:var(--brick);font-weight:600;">Нест кунам?</span>
-          <button class="icon-btn danger" data-confirmdelinv="${i.id}">Ҳа</button>
-          <button class="icon-btn" data-canceldelinv="${i.id}">Не</button>
-        ` : `
-          <input type="number" id="invqty-${i.id}" value="1" min="0.1" step="0.1" style="width:60px;padding:5px;border:1.5px solid var(--ink);border-radius:8px;font-family:inherit;font-size:12px;">
-          <button class="icon-btn" data-invadd="${i.id}" title="Илова">+</button>
-          <button class="icon-btn" data-invsub="${i.id}" title="Кам кардан">−</button>
-          <button class="icon-btn" data-editinv="${i.id}">✎</button>
-          <button class="icon-btn danger" data-delinv="${i.id}">🗑</button>
-        `}
-      </div>
-    </div>`;
-  }).join('');
-
-  const addFormHtml = state.showAddInvForm ? `
-    <div class="form-box" id="addInvForm">
-      <div class="field"><label>Номи маҳсулот</label><input type="text" id="newInvName" placeholder="Гӯшти гов"></div>
-      <div class="field"><label>Воҳид</label>
-        <select id="newInvUnit">
-          <option value="kg">Килограм</option>
-          <option value="l">Литр</option>
-          <option value="dona">Дона</option>
-        </select>
-      </div>
-      <div class="field small"><label>Миқдори ҳозира</label><input type="number" id="newInvQty" value="0" min="0" step="0.1"></div>
-      <div class="field small"><label>Нархи харид (як воҳид)</label><input type="number" id="newInvCost" value="0" min="0" step="0.5"></div>
-      <div class="field small"><label>Ҳадди ҳушдор</label><input type="number" id="newInvMin" value="0" min="0" step="0.5"></div>
-      <button class="btn-primary" style="flex:none;padding:9px 18px;" id="submitAddInv">Илова кардан</button>
-      <button class="btn-ghost" id="cancelAddInv">Бекор</button>
-    </div>` : `<button class="btn-ghost" style="margin-bottom:14px;" id="showAddInvBtn">+ Иловаи маҳсулот</button>`;
-
-  const editTarget = state.editingInvId ? state.inventory.find(i=>i.id===state.editingInvId) : null;
-  const editFormHtml = editTarget ? `
-    <div class="form-box" id="editInvForm">
-      <div class="field"><label>Номи маҳсулот</label><input type="text" id="editInvName" value="${escapeHtml(editTarget.name)}"></div>
-      <div class="field"><label>Воҳид</label>
-        <select id="editInvUnit">
-          <option value="kg" ${editTarget.unit==='kg'?'selected':''}>Килограм</option>
-          <option value="l" ${editTarget.unit==='l'?'selected':''}>Литр</option>
-          <option value="dona" ${editTarget.unit==='dona'?'selected':''}>Дона</option>
-        </select>
-      </div>
-      <div class="field small"><label>Миқдор</label><input type="number" id="editInvQty" value="${editTarget.qty}" min="0" step="0.1"></div>
-      <div class="field small"><label>Нархи харид</label><input type="number" id="editInvCost" value="${editTarget.unitCost}" min="0" step="0.5"></div>
-      <div class="field small"><label>Ҳадди ҳушдор</label><input type="number" id="editInvMin" value="${editTarget.minThreshold}" min="0" step="0.5"></div>
-      <button class="btn-primary" style="flex:none;padding:9px 18px;" id="submitEditInv">Нигоҳ доштан</button>
-      <button class="btn-ghost" id="cancelEditInv">Бекор</button>
-    </div>` : '';
-
-  return `
-    <div class="stat-row">
-      <div class="stat-card"><div class="label">Арзиши умумии анбор</div><div class="value">${totalValue.toFixed(0)} смн</div></div>
-      <div class="stat-card"><div class="label">Намуди маҳсулот</div><div class="value">${items.length}</div></div>
-      <div class="stat-card"><div class="label">Кам монда</div><div class="value" style="color:${lowStock.length?'var(--brick)':'var(--olive)'};">${lowStock.length}</div></div>
-    </div>
-    ${lowStockHtml}
-    <div class="section-title" style="margin-top:24px;">Анбори маҳсулот</div>
-    ${addFormHtml}
-    ${editFormHtml}
-    ${rows || '<div class="empty-state">Анбор холист</div>'}
-  `;
-}
 async function deleteClientRecord(delType, delId){
   if(delType==='scheduled'){
     const o = state.orders.find(x=>x.id===delId);
@@ -6190,28 +5941,6 @@ function renderAdminMenu(){
     return `<div class="cat-group"><h3>${escapeHtml(c)}</h3>${rows}</div>`;
   }).join('');
 
-  const invOptions = state.inventory.map(i=>`<option value="${i.id}">${escapeHtml(i.name)} (${i.unit==='kg'?'кг':i.unit==='l'?'литр':'дона'})</option>`).join('');
-  const recipeKeys = Object.keys(state.recipeDraft);
-  const recipeListHtml = recipeKeys.length ? recipeKeys.map(invId=>{
-    const inv = state.inventory.find(i=>i.id===invId);
-    if(!inv) return '';
-    const qty = state.recipeDraft[invId];
-    return `
-    <div class="receipt-line">
-      <span>${escapeHtml(inv.name)}: ${qty} ${inv.unit==='kg'?'кг':inv.unit==='l'?'литр':'дона'}</span>
-      <button class="qty-btn" data-removerecipe="${invId}">✕</button>
-    </div>`;
-  }).join('') : `<div class="receipt-empty" style="padding:6px 0;">Дорухат нест</div>`;
-  const recipePickerHtml = state.inventory.length ? `
-    <div style="width:100%;border-top:1px dashed var(--line);margin-top:12px;padding-top:12px;">
-      <label style="font-size:11px;text-transform:uppercase;letter-spacing:.5px;color:#6b5f4d;font-weight:600;display:block;margin-bottom:6px;">Дорухат · 1 ${'{{UNITLABEL}}'}</label>
-      <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;">
-        <div class="field"><label>Маводи анбор</label><select id="recipeInvSelect">${invOptions}</select></div>
-        <div class="field small"><label>Миқдор</label><input type="number" id="recipeQtyInput" value="0.1" min="0.01" step="0.01"></div>
-        <button class="btn-ghost" type="button" id="addRecipeBtn">+ Илова</button>
-      </div>
-      <div style="margin-top:8px;">${recipeListHtml}</div>
-    </div>` : `<p style="font-size:12px;color:#9c8f78;width:100%;">Анбор холӣ аст</p>`;
 
   const addFormHtml = state.showAddForm ? `
     <div class="form-box" id="addForm">
@@ -6226,7 +5955,6 @@ function renderAdminMenu(){
           <option value="kg" ${state.menuFormDraft.unit==='kg'?'selected':''}>Кило (вазн)</option>
         </select>
       </div>
-      ${recipePickerHtml.replace('{{UNITLABEL}}','дона/кг')}
       <label style="display:flex;align-items:center;gap:8px;font-size:13px;width:100%;margin-top:10px;"><input type="checkbox" id="newNoService" ${state.menuFormDraft.noService?'checked':''}> Ҳаққи хизмат ҳисоб нашавад</label>
       <button class="btn-primary" style="flex:none;padding:9px 18px;margin-top:12px;" id="submitAdd">Илова кардан</button>
       <button class="btn-ghost" id="cancelAdd">Бекор</button>
@@ -6246,7 +5974,6 @@ function renderAdminMenu(){
           <option value="kg" ${state.menuFormDraft.unit==='kg'?'selected':''}>Кило (вазн)</option>
         </select>
       </div>
-      ${recipePickerHtml.replace('{{UNITLABEL}}','дона/кг')}
       <label style="display:flex;align-items:center;gap:8px;font-size:13px;width:100%;margin-top:10px;"><input type="checkbox" id="editNoService" ${state.menuFormDraft.noService?'checked':''}> Ҳаққи хизмат ҳисоб нашавад</label>
       <button class="btn-primary" style="flex:none;padding:9px 18px;margin-top:12px;" id="submitEdit">Нигоҳ доштан</button>
       <button class="btn-ghost" id="cancelEdit">Бекор</button>
@@ -6355,7 +6082,6 @@ async function closeDailyReport(){
     return {username:acc.username,role:acc.role,total:b.total,checks:b.orderCount};
   }).filter(s=>s.checks>0);
 
-  const lowStock=state.inventory.filter(i=>i.minThreshold>0&&i.qty<=i.minThreshold).map(i=>i.name);
   const closedAt=Date.now();
 
   const closure={
@@ -6369,7 +6095,6 @@ async function closeDailyReport(){
     checkCount:paidToday.length,
     activeCount:active.length,
     staffSummary,
-    lowStock,
     orders:paidToday.map(o=>JSON.parse(JSON.stringify(o)))
   };
 
@@ -7036,7 +6761,7 @@ function attachReportEvents(){
 
 function attachAdminEvents(){
   // keep typing safe from the 6s poll wipe while on tabs with persistent free-typed fields
-  if(state.adminTab==='tables' || state.adminTab==='salary' || state.adminTab==='settings' || state.adminTab==='inventory' || state.adminTab==='orders' || state.adminTab==='staff'){
+  if(state.adminTab==='tables' || state.adminTab==='salary' || state.adminTab==='settings' || state.adminTab==='orders' || state.adminTab==='staff'){
     state.formOpen = true;
     state.formOpenAt = Date.now();
   }
@@ -7053,12 +6778,11 @@ function attachAdminEvents(){
       state.showAddTableForm=false; state.editingTableId=null; state.confirmDeleteTableId=null;
       state.showAddAccountForm=false; state.editingAccountId=null; state.confirmDeleteAccountId=null;
       state.confirmClearReport=false;
-      state.showAddInvForm=false; state.editingInvId=null; state.confirmDeleteInvId=null;
       state.confirmDeleteBonusId=null;
       state.confirmClearLog=false;
       state.confirmDeleteClientKey=null;
-      state.recipeDraft={}; state.menuFormDraft={name:'', price:'', cat:'', unit:'dona'};
-      if(el.dataset.atab==='salary' || el.dataset.atab==='tables' || el.dataset.atab==='settings' || el.dataset.atab==='inventory' || el.dataset.atab==='orders' || el.dataset.atab==='staff'){ state.formOpen=true; state.formOpenAt=Date.now(); } else { state.formOpen=false; }
+      state.menuFormDraft={name:'', price:'', cat:'', unit:'dona'};
+      if(el.dataset.atab==='salary' || el.dataset.atab==='tables' || el.dataset.atab==='settings' || el.dataset.atab==='orders' || el.dataset.atab==='staff'){ state.formOpen=true; state.formOpenAt=Date.now(); } else { state.formOpen=false; }
       render();
     });
   });
@@ -7195,70 +6919,6 @@ function attachAdminEvents(){
     });
   }
 
-  if(state.adminTab==='inventory'){
-    const showAddInvBtn = document.getElementById('showAddInvBtn');
-    if(showAddInvBtn) showAddInvBtn.addEventListener('click', ()=>{ state.showAddInvForm=true; state.formOpen=true; state.formOpenAt=Date.now(); render(); });
-    const cancelAddInv = document.getElementById('cancelAddInv');
-    if(cancelAddInv) cancelAddInv.addEventListener('click', ()=>{ state.showAddInvForm=false; state.formOpen=false; render(); });
-    const submitAddInv = document.getElementById('submitAddInv');
-    if(submitAddInv) submitAddInv.addEventListener('click', async ()=>{
-      const name = document.getElementById('newInvName').value.trim();
-      const unit = document.getElementById('newInvUnit').value;
-      const qty = document.getElementById('newInvQty').value;
-      const cost = document.getElementById('newInvCost').value;
-      const min = document.getElementById('newInvMin').value;
-      await addInventoryItem(name, unit, qty, cost, min);
-      state.showAddInvForm=false; state.formOpen=false;
-      render();
-    });
-
-    document.querySelectorAll('[data-editinv]').forEach(el=>{
-      el.addEventListener('click', ()=>{ state.editingInvId = el.dataset.editinv; state.formOpen=true; state.formOpenAt=Date.now(); render(); });
-    });
-    const cancelEditInv = document.getElementById('cancelEditInv');
-    if(cancelEditInv) cancelEditInv.addEventListener('click', ()=>{ state.editingInvId=null; state.formOpen=false; render(); });
-    const submitEditInv = document.getElementById('submitEditInv');
-    if(submitEditInv) submitEditInv.addEventListener('click', async ()=>{
-      const name = document.getElementById('editInvName').value.trim();
-      const unit = document.getElementById('editInvUnit').value;
-      const qty = document.getElementById('editInvQty').value;
-      const cost = document.getElementById('editInvCost').value;
-      const min = document.getElementById('editInvMin').value;
-      await updateInventoryItem(state.editingInvId, name, unit, qty, cost, min);
-      state.editingInvId=null; state.formOpen=false;
-      render();
-    });
-
-    document.querySelectorAll('[data-delinv]').forEach(el=>{
-      el.addEventListener('click', ()=>{ state.confirmDeleteInvId = el.dataset.delinv; render(); });
-    });
-    document.querySelectorAll('[data-confirmdelinv]').forEach(el=>{
-      el.addEventListener('click', async ()=>{
-        state.confirmDeleteInvId = null;
-        await deleteInventoryItem(el.dataset.confirmdelinv);
-        render();
-      });
-    });
-    document.querySelectorAll('[data-canceldelinv]').forEach(el=>{
-      el.addEventListener('click', ()=>{ state.confirmDeleteInvId = null; render(); });
-    });
-    document.querySelectorAll('[data-invadd]').forEach(el=>{
-      el.addEventListener('click', async ()=>{
-        const input = document.getElementById('invqty-'+el.dataset.invadd);
-        const amt = input ? Number(input.value)||0 : 0;
-        await adjustInventoryQty(el.dataset.invadd, amt);
-        render();
-      });
-    });
-    document.querySelectorAll('[data-invsub]').forEach(el=>{
-      el.addEventListener('click', async ()=>{
-        const input = document.getElementById('invqty-'+el.dataset.invsub);
-        const amt = input ? Number(input.value)||0 : 0;
-        await adjustInventoryQty(el.dataset.invsub, -amt);
-        render();
-      });
-    });
-  }
 
   if(state.adminTab==='report'){
     attachReportEvents();
@@ -7372,26 +7032,17 @@ function attachAdminEvents(){
   }
 
   if(state.adminTab==='menu'){
-    function captureMenuFormFields(prefix){
-      const n = document.getElementById(prefix+'Name'); if(n) state.menuFormDraft.name = n.value;
-      const p = document.getElementById(prefix+'Price'); if(p) state.menuFormDraft.price = p.value;
-      const c = document.getElementById(prefix+'Cat'); if(c) state.menuFormDraft.cat = c.value;
-      const u = document.getElementById(prefix+'Unit'); if(u) state.menuFormDraft.unit = u.value;
-      const ns = document.getElementById(prefix+'NoService'); if(ns) state.menuFormDraft.noService = ns.checked;
-    }
-    const formPrefix = ()=> state.showAddForm ? 'new' : (state.editingId ? 'edit' : 'new');
 
     const showBtn = document.getElementById('showAddBtn');
     if(showBtn) showBtn.addEventListener('click', ()=>{
       state.showAddForm=true; state.formOpen=true; state.formOpenAt=Date.now();
       state.menuFormDraft = {name:'', price:'', cat:'', unit:'dona'};
-      state.recipeDraft = {};
       render();
     });
     const cancelAdd = document.getElementById('cancelAdd');
     if(cancelAdd) cancelAdd.addEventListener('click', ()=>{
       state.showAddForm=false; state.formOpen=false;
-      state.menuFormDraft = {name:'', price:'', cat:'', unit:'dona'}; state.recipeDraft = {};
+      state.menuFormDraft = {name:'', price:'', cat:'', unit:'dona'};
       render();
     });
     const submitAdd = document.getElementById('submitAdd');
@@ -7401,10 +7052,9 @@ function attachAdminEvents(){
       const cat = document.getElementById('newCat').value.trim();
       const unit = document.getElementById('newUnit').value;
       if(!name || !price || !cat){ showToast('Ҳамаи майдонҳоро пур кунед'); return; }
-      const recipe = Object.keys(state.recipeDraft).map(invId=>({invId, qty:state.recipeDraft[invId]}));
-      await addMenuItem(name, price, cat, unit, recipe, document.getElementById('newNoService').checked);
+      await addMenuItem(name, price, cat, unit, document.getElementById('newNoService').checked);
       state.showAddForm=false; state.formOpen=false;
-      state.menuFormDraft = {name:'', price:'', cat:'', unit:'dona'}; state.recipeDraft = {};
+      state.menuFormDraft = {name:'', price:'', cat:'', unit:'dona'};
       render();
     });
 
@@ -7413,8 +7063,6 @@ function attachAdminEvents(){
         const item = state.menu.find(m=>m.id===el.dataset.edit);
         state.editingId = el.dataset.edit; state.formOpen=true; state.formOpenAt=Date.now();
         state.menuFormDraft = item ? {name:item.name, price:String(item.price), cat:item.category, unit:item.unit||'dona', noService:!!item.noService} : {name:'',price:'',cat:'',unit:'dona'};
-        state.recipeDraft = {};
-        if(item && item.recipe){ item.recipe.forEach(r=>{ state.recipeDraft[r.invId] = r.qty; }); }
         render();
       });
     });
@@ -7430,7 +7078,7 @@ function attachAdminEvents(){
     const cancelEdit = document.getElementById('cancelEdit');
     if(cancelEdit) cancelEdit.addEventListener('click', ()=>{
       state.editingId=null; state.formOpen=false;
-      state.menuFormDraft = {name:'', price:'', cat:'', unit:'dona'}; state.recipeDraft = {};
+      state.menuFormDraft = {name:'', price:'', cat:'', unit:'dona'};
       render();
     });
     const submitEdit = document.getElementById('submitEdit');
@@ -7440,28 +7088,12 @@ function attachAdminEvents(){
       const cat = document.getElementById('editCat').value.trim();
       const unit = document.getElementById('editUnit').value;
       if(!name || !price || !cat){ showToast('Ҳамаи майдонҳоро пур кунед'); return; }
-      const recipe = Object.keys(state.recipeDraft).map(invId=>({invId, qty:state.recipeDraft[invId]}));
-      await updateMenuItem(state.editingId, name, price, cat, unit, recipe, document.getElementById('editNoService').checked);
+      await updateMenuItem(state.editingId, name, price, cat, unit, document.getElementById('editNoService').checked);
       state.editingId=null; state.formOpen=false;
-      state.menuFormDraft = {name:'', price:'', cat:'', unit:'dona'}; state.recipeDraft = {};
+      state.menuFormDraft = {name:'', price:'', cat:'', unit:'dona'};
       render();
     });
 
-    const addRecipeBtn = document.getElementById('addRecipeBtn');
-    if(addRecipeBtn) addRecipeBtn.addEventListener('click', ()=>{
-      captureMenuFormFields(formPrefix());
-      const invId = document.getElementById('recipeInvSelect').value;
-      const qty = Math.max(0.01, Number(document.getElementById('recipeQtyInput').value)||0);
-      if(invId){ state.recipeDraft[invId] = qty; }
-      render();
-    });
-    document.querySelectorAll('[data-removerecipe]').forEach(el=>{
-      el.addEventListener('click', ()=>{
-        captureMenuFormFields(formPrefix());
-        delete state.recipeDraft[el.dataset.removerecipe];
-        render();
-      });
-    });
   }
 
   if(state.adminTab==='settings'){
